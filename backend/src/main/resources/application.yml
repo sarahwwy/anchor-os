@@ -1,0 +1,37 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: anchor-os-backend
+
+  # V1 默认使用 H2 本地文件数据库，重启后数据依然保留在 ./data/anchoros.mv.db
+  datasource:
+    url: jdbc:h2:file:./data/anchoros;DB_CLOSE_ON_EXIT=FALSE;AUTO_RECONNECT=TRUE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+
+  # 如后续切换到 MySQL，仅需在 pom.xml 引入 mysql-connector-j 并替换上方 datasource：
+  # datasource:
+  #   url: jdbc:mysql://localhost:3306/anchor_os?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+  #   driver-class-name: com.mysql.cj.jdbc.Driver
+  #   username: root
+  #   password: your_password
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+
+logging:
+  level:
+    com.anchoros: INFO

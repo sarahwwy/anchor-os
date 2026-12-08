@@ -1,0 +1,16 @@
+# Build outputs
+backend/target/
+frontend/dist/
+frontend/node_modules/
+
+# Local H2 runtime database files (keep personal data out of git)
+backend/data/
+*.mv.db
+*.trace.db
+
+# IDE & OS files
+.idea/
+*.iml
+.vscode/
+.DS_Store
+*.log

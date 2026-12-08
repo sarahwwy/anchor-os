@@ -1,0 +1,14 @@
+package com.anchoros.mainline;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import java.time.LocalDate;
+import java.util.List;
+
+public interface FocusTaskRepository extends JpaRepository<FocusTask, Long> {
+    List<FocusTask> findByFocusDateOrderByStatusAscCreatedAtAsc(LocalDate focusDate);
+
+    long countByFocusDateAndStatus(LocalDate focusDate, TaskStatus status);
+
+    long countByFocusDate(LocalDate focusDate);
+}
