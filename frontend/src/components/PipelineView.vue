@@ -1,5 +1,17 @@
 <script setup>
-import { ref } from 'vue'
+import { h, ref } from 'vue'
+import {
+  NButton,
+  NCard,
+  NDataTable,
+  NInput,
+  NInputNumber,
+  NModal,
+  NSelect,
+  NTabPane,
+  NTabs,
+  NTag,
+} from 'naive-ui'
 
 const props = defineProps({
   jobs: { type: Array, required: true },
@@ -8,7 +20,7 @@ const props = defineProps({
 const emit = defineEmits(['create-job', 'update-job', 'update-job-stage', 'push-job-today', 'delete-job'])
 
 const viewMode = ref('board') // 'board' | 'table'
-const jobDialogRef = ref(null)
+const showJobModal = ref(false)
 const isEditing = ref(false)
 const jobForm = ref({
   id: null,
@@ -28,12 +40,59 @@ const stages = [
   { key: 'OFFER', label: 'Offer / 意向', next: null },
 ]
 
+const stageSelectOptions = stages.map((s) => ({ value: s.key, label: s.label }))
+
 function stageLabel(key) {
   return stages.find((s) => s.key === key)?.label || key
 }
 
 function jobsInStage(key) {
   return props.jobs.filter((j) => j.stage === key)
+}
+
+const tableColumns = [
+  {
+    title: '公司与部门',
+    key: 'company',
+    render: (row) => h('span', { style: 'font-weight: 500;' }, row.company),
+  },
+  { title: '岗位', key: 'role' },
+  {
+    title: '阶段',
+    key: 'stage',
+    width: 120,
+    render: (row) =>
+      h(
+        NTag,
+        { size: 'small', bordered: false, type: row.stage === 'OFFER' ? 'success' : 'info' },
+        { default: () => stageLabel(row.stage) }
+      ),
+  },
+  {
+    title: '匹配度',
+    key: 'matchScore',
+    width: 90,
+    render: (row) => h('span', { class: 'tnum' }, `${row.matchScore}%`),
+  },
+  {
+    title: '薪资',
+    key: 'salary',
+    width: 130,
+    render: (row) => row.salary || '面议',
+  },
+  {
+    title: '下一步行动',
+    key: 'nextStep',
+    ellipsis: { tooltip: true },
+    render: (row) => row.nextStep || '-',
+  },
+]
+
+function rowProps(row) {
+  return {
+    style: 'cursor: pointer;',
+    onClick: () => openEditDialog(row),
+  }
 }
 
 function openAddDialog() {
@@ -48,7 +107,7 @@ function openAddDialog() {
     nextStep: '等待简历评估反馈',
     notes: '',
   }
-  jobDialogRef.value?.showModal()
+  showJobModal.value = true
 }
 
 function openEditDialog(job) {
@@ -63,11 +122,7 @@ function openEditDialog(job) {
     nextStep: job.nextStep || '',
     notes: job.notes || '',
   }
-  jobDialogRef.value?.showModal()
-}
-
-function closeDialog() {
-  jobDialogRef.value?.close()
+  showJobModal.value = true
 }
 
 function saveJob() {
@@ -86,19 +141,19 @@ function saveJob() {
   } else {
     emit('create-job', payload)
   }
-  closeDialog()
+  showJobModal.value = false
 }
 
 function pushToToday() {
   if (!jobForm.value.id) return
   emit('push-job-today', jobForm.value.id)
-  closeDialog()
+  showJobModal.value = false
 }
 
 function deleteCurrentJob() {
   if (!jobForm.value.id) return
   emit('delete-job', jobForm.value.id)
-  closeDialog()
+  showJobModal.value = false
 }
 </script>
 
@@ -106,7 +161,7 @@ function deleteCurrentJob() {
   <div class="section-stack">
     <!-- 漏斗统计条 -->
     <div class="grid-4">
-      <div v-for="st in stages" :key="st.key" class="card" style="padding: 16px 18px">
+      <NCard v-for="st in stages" :key="st.key" :bordered="true" content-style="padding: 16px 18px;">
         <div class="flex-between" style="align-items: baseline">
           <span class="secondary" style="font-size: 13px">{{ st.label }}</span>
           <span
@@ -120,20 +175,16 @@ function deleteCurrentJob() {
             {{ jobsInStage(st.key).length }}
           </span>
         </div>
-      </div>
+      </NCard>
     </div>
 
     <!-- 视图切换 + 新建 -->
     <div class="flex-between">
-      <div class="seg-bar">
-        <button type="button" class="seg-item" :class="{ active: viewMode === 'board' }" @click="viewMode = 'board'">
-          看板视图
-        </button>
-        <button type="button" class="seg-item" :class="{ active: viewMode === 'table' }" @click="viewMode = 'table'">
-          表格视图
-        </button>
-      </div>
-      <button type="button" class="btn btn-primary btn-sm" @click="openAddDialog">+ 记录新投递</button>
+      <NTabs v-model:value="viewMode" type="segment" size="small" style="width: 210px">
+        <NTabPane name="board" tab="看板视图" />
+        <NTabPane name="table" tab="表格视图" />
+      </NTabs>
+      <NButton type="primary" size="small" @click="openAddDialog">+ 记录新投递</NButton>
     </div>
 
     <!-- 看板视图 -->
@@ -159,11 +210,12 @@ function deleteCurrentJob() {
             暂无岗位
           </div>
 
-          <article
+          <NCard
             v-for="j in jobsInStage(st.key)"
             :key="j.id"
-            class="card"
-            style="padding: 14px; cursor: pointer; display: flex; flex-direction: column; gap: 10px"
+            hoverable
+            style="cursor: pointer"
+            content-style="padding: 14px; display: flex; flex-direction: column; gap: 10px;"
             @click="openEditDialog(j)"
           >
             <div class="flex-between-start" style="gap: 8px">
@@ -186,7 +238,7 @@ function deleteCurrentJob() {
                   {{ j.role }}
                 </div>
               </div>
-              <span class="tag tag-WORK tnum">{{ j.matchScore }}%</span>
+              <NTag size="small" type="info" :bordered="false" class="tnum">{{ j.matchScore }}%</NTag>
             </div>
 
             <div
@@ -198,142 +250,99 @@ function deleteCurrentJob() {
 
             <div class="flex-between muted" style="font-size: 12px">
               <span>{{ j.salary || '面议' }}</span>
-              <button
+              <NButton
                 v-if="st.next"
-                type="button"
-                class="btn btn-default btn-sm"
+                size="tiny"
                 @click.stop="emit('update-job-stage', { id: j.id, stage: st.next })"
               >
                 推进 →
-              </button>
-              <span v-else class="tag tag-OK">意向</span>
+              </NButton>
+              <NTag v-else size="small" type="success" :bordered="false">意向</NTag>
             </div>
-          </article>
+          </NCard>
         </div>
       </section>
     </div>
 
-    <!-- 表格视图 -->
-    <section v-else class="card" style="overflow: hidden">
-      <div class="data-table-wrap">
-        <table class="data-table">
-          <thead>
-            <tr style="background: var(--bg-canvas)">
-              <th>公司与部门</th>
-              <th>岗位</th>
-              <th>阶段</th>
-              <th>匹配度</th>
-              <th>薪资</th>
-              <th>下一步行动</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-if="jobs.length === 0">
-              <td colspan="6" class="empty-box">暂无投递记录，点击右上角「记录新投递」开始。</td>
-            </tr>
-            <tr v-for="j in jobs" :key="j.id" class="clickable" @click="openEditDialog(j)">
-              <td style="font-weight: 500">{{ j.company }}</td>
-              <td class="secondary">{{ j.role }}</td>
-              <td>
-                <span class="tag" :class="j.stage === 'OFFER' ? 'tag-OK' : 'tag-WORK'">
-                  {{ stageLabel(j.stage) }}
-                </span>
-              </td>
-              <td class="tnum">{{ j.matchScore }}%</td>
-              <td class="secondary">{{ j.salary || '面议' }}</td>
-              <td class="secondary">{{ j.nextStep || '-' }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
+    <!-- 表格视图 (Naive UI NDataTable) -->
+    <NCard v-else :bordered="true" content-style="padding: 0; overflow: hidden;">
+      <NDataTable
+        :columns="tableColumns"
+        :data="jobs"
+        :row-key="(row) => row.id"
+        :row-props="rowProps"
+        :bordered="false"
+        :scroll-x="680"
+      />
+    </NCard>
 
-    <!-- 岗位详情 / 新建原生弹窗 -->
-    <dialog ref="jobDialogRef" class="aos-modal" closedby="any" aria-labelledby="job-modal-title">
-      <form class="modal-body" @submit.prevent="saveJob">
-        <div class="modal-head">
-          <h1 id="job-modal-title" class="modal-title">
-            {{ isEditing ? `${jobForm.company} · 岗位复盘` : '记录新投递岗位' }}
-          </h1>
-          <button type="button" class="btn btn-ghost btn-sm" aria-label="关闭" @click="closeDialog">✕</button>
-        </div>
-
-        <div class="grid-2" style="margin-bottom: 12px">
+    <!-- 岗位详情 / 新建弹窗 (Naive UI NModal) -->
+    <NModal
+      v-model:show="showJobModal"
+      preset="card"
+      :title="isEditing ? `${jobForm.company} · 岗位复盘` : '记录新投递岗位'"
+      style="width: min(560px, 94vw)"
+    >
+      <div style="display: flex; flex-direction: column; gap: 14px">
+        <div class="grid-2">
           <div>
-            <label for="job-company" class="field-label">公司与部门</label>
-            <input
-              id="job-company"
-              v-model="jobForm.company"
-              type="text"
-              required
-              maxlength="100"
-              class="field"
-              placeholder="如：蚂蚁集团 · 基础技术"
-            />
+            <label class="field-label">公司与部门</label>
+            <NInput v-model:value="jobForm.company" maxlength="100" placeholder="如：蚂蚁集团 · 基础技术" />
           </div>
           <div>
-            <label for="job-role" class="field-label">岗位名称</label>
-            <input
-              id="job-role"
-              v-model="jobForm.role"
-              type="text"
-              required
-              maxlength="100"
-              class="field"
-              placeholder="Java 后端开发"
-            />
+            <label class="field-label">岗位名称</label>
+            <NInput v-model:value="jobForm.role" maxlength="100" placeholder="Java 后端开发" />
           </div>
         </div>
 
-        <div class="grid-3" style="margin-bottom: 12px">
+        <div class="grid-3">
           <div>
-            <label for="job-stage" class="field-label">当前阶段</label>
-            <select id="job-stage" v-model="jobForm.stage" class="field">
-              <option v-for="st in stages" :key="st.key" :value="st.key">{{ st.label }}</option>
-            </select>
+            <label class="field-label">当前阶段</label>
+            <NSelect v-model:value="jobForm.stage" :options="stageSelectOptions" />
           </div>
           <div>
-            <label for="job-match" class="field-label">匹配度 (%)</label>
-            <input id="job-match" v-model.number="jobForm.matchScore" type="number" min="1" max="100" class="field" />
+            <label class="field-label">匹配度 (%)</label>
+            <NInputNumber v-model:value="jobForm.matchScore" :min="1" :max="100" style="width: 100%" />
           </div>
           <div>
-            <label for="job-salary" class="field-label">薪资范围</label>
-            <input id="job-salary" v-model="jobForm.salary" type="text" maxlength="60" class="field" placeholder="面议" />
+            <label class="field-label">薪资范围</label>
+            <NInput v-model:value="jobForm.salary" maxlength="60" placeholder="面议" />
           </div>
-        </div>
-
-        <div style="margin-bottom: 12px">
-          <label for="job-next" class="field-label">下一步行动</label>
-          <input id="job-next" v-model="jobForm.nextStep" type="text" maxlength="200" class="field" />
         </div>
 
         <div>
-          <label for="job-notes" class="field-label">面试复盘与关键信息</label>
-          <textarea
-            id="job-notes"
-            v-model="jobForm.notes"
-            rows="4"
-            maxlength="2000"
-            class="field"
-            placeholder="记录面试高频追问、卡壳点或团队反馈..."
-          ></textarea>
+          <label class="field-label">下一步行动</label>
+          <NInput v-model:value="jobForm.nextStep" maxlength="200" />
         </div>
 
-        <div class="flex-between" style="margin-top: 16px">
+        <div>
+          <label class="field-label">面试复盘与关键信息</label>
+          <NInput
+            v-model:value="jobForm.notes"
+            type="textarea"
+            :rows="4"
+            maxlength="2000"
+            placeholder="记录面试高频追问、卡壳点或团队反馈..."
+          />
+        </div>
+
+        <div class="flex-between" style="margin-top: 4px">
           <div class="flex-row">
-            <button v-if="isEditing" type="button" class="btn btn-default btn-sm" @click="pushToToday">
-              推下一步至今日聚焦
-            </button>
-            <button v-if="isEditing" type="button" class="btn btn-ghost btn-sm btn-danger-text" @click="deleteCurrentJob">
-              删除
-            </button>
+            <NButton v-if="isEditing" size="small" @click="pushToToday">推下一步至今日聚焦</NButton>
+            <NButton v-if="isEditing" quaternary type="error" size="small" @click="deleteCurrentJob">删除</NButton>
           </div>
           <div class="flex-row">
-            <button type="button" class="btn btn-default" @click="closeDialog">取消</button>
-            <button type="submit" class="btn btn-primary">保存</button>
+            <NButton @click="showJobModal = false">取消</NButton>
+            <NButton
+              type="primary"
+              :disabled="!jobForm.company.trim() || !jobForm.role.trim()"
+              @click="saveJob"
+            >
+              保存
+            </NButton>
           </div>
         </div>
-      </form>
-    </dialog>
+      </div>
+    </NModal>
   </div>
 </template>

@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
+import { NButton, NCard, NEmpty, NInput, NTag } from 'naive-ui'
 
 const props = defineProps({
   todayReview: { type: Object, default: null },
@@ -51,7 +52,6 @@ const avgEnergy = computed(() => {
 
 const totalDone14 = computed(() => props.trendPoints.reduce((acc, p) => acc + (p.doneTasks || 0), 0))
 
-// SVG Trend Geometry
 const svgW = 760
 const svgH = 190
 const padL = 32
@@ -115,7 +115,7 @@ async function handleSave() {
 <template>
   <div class="section-stack">
     <!-- 14 天精力与主线推进趋势 SVG 图表 -->
-    <section class="card p-card" aria-label="14 天精力与主线推进趋势">
+    <NCard :bordered="true" content-style="padding: 20px;">
       <div class="flex-between" style="margin-bottom: 14px">
         <div>
           <h3 style="margin: 0; font-size: 15.5px; font-weight: 600">14 天精力与主线推进趋势</h3>
@@ -205,104 +205,87 @@ async function handleSave() {
           </template>
         </svg>
       </div>
-    </section>
+    </NCard>
 
     <!-- 今日极简复盘表单 -->
-    <section class="card p-card" style="display: flex; flex-direction: column; gap: 16px" aria-label="今日极简复盘">
+    <NCard :bordered="true" content-style="padding: 20px; display: flex; flex-direction: column; gap: 16px;">
       <div class="flex-between">
         <div>
           <h3 style="margin: 0; font-size: 15.5px; font-weight: 600">今日极简复盘</h3>
           <p class="muted" style="margin: 2px 0 0; font-size: 12.5px">看见真实推进，温和记录岔路</p>
         </div>
-        <button id="save-review-btn" type="button" class="btn btn-primary btn-sm" :disabled="saving" @click="handleSave">
-          {{ saving ? '保存中...' : '保存今日复盘' }}
-        </button>
+        <NButton id="save-review-btn" type="primary" size="small" :loading="saving" @click="handleSave">
+          保存今日复盘
+        </NButton>
       </div>
 
       <div v-if="doneTodayTasks.length" class="panel-soft flex-row" style="padding: 10px 12px; font-size: 12.5px">
         <span style="font-weight: 500; color: var(--brand-ink)">今日已完成参考：</span>
-        <span
-          v-for="t in doneTodayTasks"
-          :key="t.id"
-          style="padding: 2px 8px; border-radius: 6px; background: var(--bg-surface); border: 1px solid var(--line)"
-        >
-          {{ t.title }}
-        </span>
+        <NTag v-for="t in doneTodayTasks" :key="t.id" size="small" :bordered="false">{{ t.title }}</NTag>
       </div>
 
       <div class="flex-row">
-        <button
+        <NButton
           v-for="opt in energyOptions"
           :key="opt.level"
-          type="button"
-          :style="{
-            padding: '8px 14px',
-            borderRadius: '8px',
-            border: '1px solid ' + (energyLevel === opt.level ? 'var(--brand)' : 'var(--line)'),
-            background: energyLevel === opt.level ? 'var(--brand-soft)' : 'var(--bg-canvas)',
-            color: energyLevel === opt.level ? 'var(--brand-ink)' : 'var(--ink-2)',
-            fontWeight: energyLevel === opt.level ? 600 : 400,
-            fontSize: '13px',
-          }"
+          size="small"
+          :type="energyLevel === opt.level ? 'primary' : 'default'"
+          :secondary="energyLevel === opt.level"
           @click="energyLevel = opt.level"
         >
           {{ opt.label }}
-        </button>
+        </NButton>
       </div>
 
       <div class="grid-2">
         <div>
-          <label for="review-progress" class="field-label">今天推进了什么</label>
-          <textarea
-            id="review-progress"
-            v-model="progressNote"
-            rows="4"
+          <label class="field-label">今天推进了什么</label>
+          <NInput
+            v-model:value="progressNote"
+            type="textarea"
+            :rows="4"
             maxlength="1000"
-            class="field field-filled"
             placeholder="哪怕推进了 10 分钟也值得记录..."
-          ></textarea>
+          />
         </div>
         <div>
-          <label for="review-distraction" class="field-label">今天被什么岔路拉走了</label>
-          <textarea
-            id="review-distraction"
-            v-model="distractionNote"
-            rows="4"
+          <label class="field-label">今天被什么岔路拉走了</label>
+          <NInput
+            v-model:value="distractionNote"
+            type="textarea"
+            :rows="4"
             maxlength="1000"
-            class="field field-filled"
             placeholder="看见触发模式，下次更快拉回主线..."
-          ></textarea>
+          />
         </div>
       </div>
-    </section>
+    </NCard>
 
     <!-- 历史足迹时间轴 -->
-    <section class="card p-card" style="display: flex; flex-direction: column; gap: 14px" aria-label="近期复盘足迹">
+    <NCard :bordered="true" content-style="padding: 20px; display: flex; flex-direction: column; gap: 14px;">
       <div class="flex-between">
         <h3 style="margin: 0; font-size: 15.5px; font-weight: 600">近期足迹</h3>
         <div class="flex-row" style="gap: 6px">
-          <button type="button" class="chip" :class="{ active: filterEnergy === 0 }" @click="filterEnergy = 0">
-            全部
-          </button>
-          <button
+          <NTag size="small" checkable :checked="filterEnergy === 0" @update:checked="filterEnergy = 0">全部</NTag>
+          <NTag
             v-for="lv in [5, 4, 3, 2, 1]"
             :key="lv"
-            type="button"
-            class="chip"
-            :class="{ active: filterEnergy === lv }"
-            @click="filterEnergy = lv"
+            size="small"
+            checkable
+            :checked="filterEnergy === lv"
+            @update:checked="filterEnergy = lv"
           >
             精力 {{ lv }}
-          </button>
+          </NTag>
         </div>
       </div>
 
-      <div v-if="filteredReviews.length === 0" class="empty-box">暂无符合条件的复盘足迹。</div>
+      <NEmpty v-if="filteredReviews.length === 0" description="暂无符合条件的复盘足迹" style="padding: 16px 0" />
       <div v-else style="display: flex; flex-direction: column; gap: 10px">
         <article v-for="r in filteredReviews" :key="r.id" class="panel-soft" style="padding: 16px">
           <div class="flex-between" style="margin-bottom: 10px">
             <span class="tnum" style="font-weight: 600; font-size: 13.5px">{{ r.reviewDate }}</span>
-            <span class="tag tag-WORK tnum">精力 {{ r.energyLevel }}/5</span>
+            <NTag size="small" type="info" :bordered="false" class="tnum">精力 {{ r.energyLevel }}/5</NTag>
           </div>
           <div class="grid-2" style="font-size: 13.5px">
             <div>
@@ -316,6 +299,6 @@ async function handleSave() {
           </div>
         </article>
       </div>
-    </section>
+    </NCard>
   </div>
 </template>

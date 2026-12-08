@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue'
+import { NButton, NCard, NEmpty, NInput, NTag } from 'naive-ui'
 
 const props = defineProps({
   habitMatrix: { type: Object, required: true },
@@ -45,51 +46,51 @@ function submitHabit() {
   <div class="section-stack">
     <!-- 生活基本盘概览 -->
     <div class="grid-3">
-      <div class="card p-card">
+      <NCard :bordered="true" content-style="padding: 18px 20px;">
         <div class="muted" style="font-size: 12.5px; margin-bottom: 4px">今日基本盘</div>
         <div class="tnum" style="font-size: 24px; font-weight: 600; color: var(--ok-ink)">
           {{ todayDoneCount }} / {{ habits.length }}
         </div>
         <div class="muted" style="font-size: 12px; margin-top: 4px">稳住作息与水分，为主线保留精力</div>
-      </div>
+      </NCard>
 
-      <div class="card p-card">
+      <NCard :bordered="true" content-style="padding: 18px 20px;">
         <div class="muted" style="font-size: 12.5px; margin-bottom: 4px">近 7 天完成率</div>
         <div class="tnum" style="font-size: 24px; font-weight: 600">{{ weeklyRate }}%</div>
         <div class="muted" style="font-size: 12px; margin-top: 4px">累计温和打卡 {{ totalChecks }} 次</div>
-      </div>
+      </NCard>
 
-      <div class="card p-card">
+      <NCard :bordered="true" content-style="padding: 18px 20px;">
         <div class="muted" style="font-size: 12.5px; margin-bottom: 4px">基本盘原则</div>
         <div style="font-size: 15px; font-weight: 600; margin-top: 4px">生活是燃料，不是额外 KPI</div>
         <div class="secondary" style="font-size: 12.5px; margin-top: 4px">
           不追求全勤完美，能稳住 60%+ 就足以支撑主线长跑
         </div>
-      </div>
+      </NCard>
     </div>
 
     <!-- 7 天轻量习惯打卡矩阵 -->
-    <section class="card p-card">
+    <NCard :bordered="true" content-style="padding: 20px;">
       <div class="flex-between" style="margin-bottom: 16px">
         <div>
           <h3 style="margin: 0; font-size: 15.5px; font-weight: 600">7 天轻量习惯矩阵</h3>
           <p class="muted" style="margin: 2px 0 0; font-size: 12.5px">点击任意格位切换打卡状态</p>
         </div>
 
-        <form class="flex-row" @submit.prevent="submitHabit">
-          <input
-            v-model="newHabitName"
-            type="text"
-            class="field field-filled"
-            style="width: 190px; padding: 6px 10px; font-size: 13px"
-            placeholder="+ 添加轻量习惯"
+        <div class="flex-row">
+          <NInput
+            v-model:value="newHabitName"
+            size="small"
             maxlength="40"
+            placeholder="+ 添加轻量习惯"
+            style="width: 190px"
+            @keyup.enter="submitHabit"
           />
-          <button type="submit" class="btn btn-default btn-sm" :disabled="!newHabitName.trim()">添加</button>
-        </form>
+          <NButton size="small" :disabled="!newHabitName.trim()" @click="submitHabit">添加</NButton>
+        </div>
       </div>
 
-      <div v-if="habits.length === 0" class="empty-box">还没有习惯项，在右上角添加一个吧。</div>
+      <NEmpty v-if="habits.length === 0" description="还没有习惯项，在右上角添加一个吧" style="padding: 20px 0" />
       <div v-else class="data-table-wrap">
         <table class="data-table">
           <thead>
@@ -111,7 +112,7 @@ function submitHabit() {
             <tr v-for="h in habits" :key="h.id">
               <td>
                 <div class="flex-row">
-                  <span class="tag tag-LIFE">{{ h.tag }}</span>
+                  <NTag size="small" type="success" :bordered="false">{{ h.tag }}</NTag>
                   <span style="font-weight: 500; font-size: 14px">{{ h.name }}</span>
                 </div>
               </td>
@@ -139,14 +140,12 @@ function submitHabit() {
                 {{ h.days.filter(Boolean).length }}/{{ dates.length }}
               </td>
               <td style="text-align: right">
-                <button type="button" class="btn btn-ghost btn-sm muted" @click="emit('delete-habit', h.id)">
-                  删除
-                </button>
+                <NButton size="tiny" quaternary @click="emit('delete-habit', h.id)">删除</NButton>
               </td>
             </tr>
           </tbody>
         </table>
       </div>
-    </section>
+    </NCard>
   </div>
 </template>

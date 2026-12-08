@@ -1,5 +1,6 @@
 <script setup>
 import { computed, reactive } from 'vue'
+import { NButton, NCard, NCheckbox, NEmpty, NInput, NProgress, NTag } from 'naive-ui'
 
 const props = defineProps({
   goal: { type: Object, required: true },
@@ -42,7 +43,7 @@ function submitStep(milestoneId) {
     <section class="panel-soft p-banner flex-between">
       <div style="flex: 1; min-width: 240px">
         <div class="flex-row" style="margin-bottom: 6px">
-          <span class="tag tag-WORK">唯一核心主线</span>
+          <NTag size="small" type="info" :bordered="false">唯一核心主线</NTag>
           <span class="muted tnum" style="font-size: 12.5px">
             {{ goal.startDate || '' }}
             <template v-if="goal.targetDate"> 至 {{ goal.targetDate }}</template>
@@ -61,32 +62,38 @@ function submitStep(milestoneId) {
             已完成 {{ totalStats.done }}/{{ totalStats.total }} 步
           </div>
         </div>
-        <button type="button" class="btn btn-default" @click="emit('open-goal-modal')">编辑主线</button>
+        <NButton @click="emit('open-goal-modal')">编辑主线</NButton>
       </div>
     </section>
 
     <!-- 阶段里程碑卡片网格 -->
-    <div v-if="milestones.length === 0" class="card empty-box">暂无里程碑拆解数据。</div>
+    <NCard v-if="milestones.length === 0">
+      <NEmpty description="暂无里程碑拆解数据" />
+    </NCard>
     <div v-else class="grid-2">
-      <article
+      <NCard
         v-for="m in milestones"
         :key="m.id"
-        class="card p-card"
-        style="display: flex; flex-direction: column; justify-content: space-between"
+        :bordered="true"
+        content-style="padding: 20px; display: flex; flex-direction: column; justify-content: space-between; height: 100%;"
       >
         <div>
           <div class="flex-between" style="margin-bottom: 10px">
             <div class="flex-row" style="min-width: 0">
-              <span class="tag tag-WORK tnum">{{ m.code }}</span>
+              <NTag size="small" type="info" :bordered="false" class="tnum">{{ m.code }}</NTag>
               <h3 style="margin: 0; font-size: 15px; font-weight: 600">{{ m.title }}</h3>
             </div>
             <span v-if="m.dueLabel" class="muted tnum" style="font-size: 12px">{{ m.dueLabel }}</span>
           </div>
 
           <div class="flex-row" style="gap: 10px; margin-bottom: 14px">
-            <div class="progress-track" style="flex: 1">
-              <div class="progress-fill" :style="{ width: `${milestonePercent(m)}%` }"></div>
-            </div>
+            <NProgress
+              type="line"
+              :percentage="milestonePercent(m)"
+              :show-indicator="false"
+              :height="6"
+              style="flex: 1"
+            />
             <span class="muted tnum" style="font-size: 12px">
               {{ (m.steps || []).filter((s) => s.done).length }}/{{ (m.steps || []).length }}
             </span>
@@ -100,23 +107,11 @@ function submitStep(milestoneId) {
               style="padding: 8px 10px; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px"
             >
               <div style="display: flex; align-items: flex-start; gap: 10px; min-width: 0">
-                <button
-                  type="button"
-                  class="check-circle"
-                  :class="{ done: s.done }"
-                  aria-label="切换步骤完成状态"
-                  @click="emit('toggle-step', s.id)"
-                >
-                  <svg v-if="s.done" width="11" height="11" viewBox="0 0 16 16" fill="none">
-                    <path
-                      d="M3.2 8.4L6.4 11.6L13 4.8"
-                      stroke="currentColor"
-                      stroke-width="2.3"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    />
-                  </svg>
-                </button>
+                <NCheckbox
+                  :checked="s.done"
+                  style="margin-top: 2px"
+                  @update:checked="emit('toggle-step', s.id)"
+                />
                 <span
                   :style="{
                     fontSize: '13.5px',
@@ -128,35 +123,26 @@ function submitStep(milestoneId) {
                 </span>
               </div>
 
-              <button
-                v-if="!s.done"
-                type="button"
-                class="btn btn-default btn-sm"
-                style="flex-shrink: 0"
-                @click="emit('push-step-today', s.id)"
-              >
+              <NButton v-if="!s.done" size="tiny" style="flex-shrink: 0" @click="emit('push-step-today', s.id)">
                 推入今日
-              </button>
+              </NButton>
             </div>
           </div>
         </div>
 
-        <form
-          style="display: flex; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line)"
-          @submit.prevent="submitStep(m.id)"
-        >
-          <input
-            v-model="stepDrafts[m.id]"
-            type="text"
-            class="field field-filled"
-            placeholder="+ 追加拆解步骤..."
+        <div style="display: flex; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line)">
+          <NInput
+            v-model:value="stepDrafts[m.id]"
+            size="small"
             maxlength="220"
+            placeholder="+ 追加拆解步骤..."
+            @keyup.enter="submitStep(m.id)"
           />
-          <button type="submit" class="btn btn-default btn-sm" :disabled="!(stepDrafts[m.id] || '').trim()">
+          <NButton size="small" :disabled="!(stepDrafts[m.id] || '').trim()" @click="submitStep(m.id)">
             添加
-          </button>
-        </form>
-      </article>
+          </NButton>
+        </div>
+      </NCard>
     </div>
   </div>
 </template>
