@@ -79,6 +79,8 @@ const healthProfile = ref({
 const medicalRecords = ref([])
 const workouts = ref([])
 const habitMatrix = ref({ dates: [], habits: [] })
+const mediaItems = ref([])
+const travelTrips = ref([])
 const todayReview = ref(null)
 const recentReviews = ref([])
 const trendPoints = ref([])
@@ -108,7 +110,7 @@ const viewTitles = {
   work: '主线与工作',
   mind: '想法与学习',
   health: '健康与运动',
-  life: '生活节律',
+  life: '生活与热爱',
   review: '每日复盘',
 }
 
@@ -205,7 +207,7 @@ const menuOptions = computed(() => [
       },
       {
         key: 'life',
-        label: makeMenuLabel('生活节律', `${summary.value.todayHabitsDone}/${summary.value.totalHabits}`),
+        label: makeMenuLabel('生活与热爱', `${summary.value.todayHabitsDone}/${summary.value.totalHabits}`),
         icon: makeIcon([
           ['path', { d: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z' }],
           ['path', { d: 'M12 7v5l3 2' }],
@@ -268,6 +270,8 @@ async function loadAll() {
       medicalData,
       workoutData,
       habitData,
+      mediaData,
+      tripData,
       todayRevData,
       recentRevData,
       trendData,
@@ -284,6 +288,8 @@ async function loadAll() {
       api.listMedicalRecords(),
       api.listWorkouts(),
       api.getHabitMatrix(7),
+      api.listMediaItems(),
+      api.listTravelTrips(),
       api.getReviewByDate(),
       api.listReviews(),
       api.getReviewTrend(14),
@@ -301,6 +307,8 @@ async function loadAll() {
     medicalRecords.value = medicalData
     workouts.value = workoutData
     habitMatrix.value = habitData
+    mediaItems.value = mediaData
+    travelTrips.value = tripData
     todayReview.value = todayRevData
     recentReviews.value = recentRevData
     trendPoints.value = trendData
@@ -759,6 +767,66 @@ async function handleDeleteHabit(habitId) {
   }
 }
 
+async function handleCreateMedia(payload) {
+  try {
+    await api.createMediaItem(payload)
+    mediaItems.value = await api.listMediaItems()
+    message.success('已添加到书影音馆')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleUpdateMedia({ id, ...payload }) {
+  try {
+    await api.updateMediaItem(id, payload)
+    mediaItems.value = await api.listMediaItems()
+    message.success('书影音记录已保存')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleDeleteMedia(id) {
+  try {
+    await api.deleteMediaItem(id)
+    mediaItems.value = await api.listMediaItems()
+    message.success('已删除书影音记录')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleCreateTrip(payload) {
+  try {
+    await api.createTravelTrip(payload)
+    travelTrips.value = await api.listTravelTrips()
+    message.success('已新建旅行计划/足迹')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleUpdateTrip({ id, ...payload }) {
+  try {
+    await api.updateTravelTrip(id, payload)
+    travelTrips.value = await api.listTravelTrips()
+    message.success('旅行记录已保存')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleDeleteTrip(id) {
+  try {
+    await api.deleteTravelTrip(id)
+    travelTrips.value = await api.listTravelTrips()
+    message.success('已删除旅行记录')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
 // ==================== Review Handlers ====================
 async function handleQuickEnergy(level) {
   try {
@@ -1130,9 +1198,17 @@ onBeforeUnmount(() => {
             <LifeView
               v-else-if="activeView === 'life'"
               :habit-matrix="habitMatrix"
+              :media-items="mediaItems"
+              :travel-trips="travelTrips"
               @create-habit="handleCreateHabit"
               @toggle-habit="handleToggleHabit"
               @delete-habit="handleDeleteHabit"
+              @create-media="handleCreateMedia"
+              @update-media="handleUpdateMedia"
+              @delete-media="handleDeleteMedia"
+              @create-trip="handleCreateTrip"
+              @update-trip="handleUpdateTrip"
+              @delete-trip="handleDeleteTrip"
             />
 
             <ReviewView
@@ -1213,7 +1289,7 @@ onBeforeUnmount(() => {
                 { k: 'work', t: '主线与工作', d: '阶段里程碑与求职看板' },
                 { k: 'mind', t: '想法与学习', d: '孵化漏斗、知识卡与学习主题' },
                 { k: 'health', t: '健康与运动', d: '健康卡、就医档案与运动记录' },
-                { k: 'life', t: '生活节律', d: '7 天基础习惯矩阵' },
+                { k: 'life', t: '生活与热爱', d: '习惯矩阵、书影音馆与旅行足迹' },
                 { k: 'review', t: '每日复盘', d: '14 天精力与推进趋势' },
               ]"
               :key="item.k"

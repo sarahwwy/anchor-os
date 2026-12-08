@@ -312,5 +312,48 @@ export const api = {
       method: 'DELETE',
     })
   },
+
+  // 生活与热爱：书影音馆 & 旅行计划与足迹
+  listMediaItems() {
+    return request('/api/life/media')
+  },
+  createMediaItem(data) {
+    return request('/api/life/media', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+  updateMediaItem(id, data) {
+    return request(`/api/life/media/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    })
+  },
+  deleteMediaItem(id) {
+    return request(`/api/life/media/${id}`, {
+      method: 'DELETE',
+    })
+  },
+  listTravelTrips() {
+    return request('/api/life/trips')
+  },
+  createTravelTrip(data) {
+    return request('/api/life/trips', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+  updateTravelTrip(id, data) {
+    return request(`/api/life/trips/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    })
+  },
+  deleteTravelTrip(id) {
+    return request(`/api/life/trips/${id}`, {
+      method: 'DELETE',
+    })
+  },
 }
+
 

@@ -166,3 +166,36 @@ CREATE TABLE IF NOT EXISTS workout_logs (
     feeling VARCHAR(300),
     created_at TIMESTAMP NOT NULL
 );
+
+-- V2.3: 精神角落与生活（书影音馆 & 旅行计划与足迹）
+CREATE TABLE IF NOT EXISTS media_items (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    media_type VARCHAR(16) NOT NULL DEFAULT 'BOOK',
+    title VARCHAR(160) NOT NULL,
+    creator VARCHAR(120),
+    status VARCHAR(16) NOT NULL DEFAULT 'WISH',
+    rating INT DEFAULT 0,
+    tags VARCHAR(200),
+    finish_date DATE,
+    cover_url VARCHAR(500),
+    comment VARCHAR(1500),
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS travel_trips (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    destination VARCHAR(120) NOT NULL,
+    status VARCHAR(16) NOT NULL DEFAULT 'WISH',
+    start_date DATE,
+    end_date DATE,
+    budget_amount DOUBLE,
+    actual_amount DOUBLE,
+    companions VARCHAR(120),
+    checklist VARCHAR(1500),
+    highlights VARCHAR(1500),
+    photo_urls VARCHAR(2000),
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+

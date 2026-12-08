@@ -12,7 +12,10 @@ import com.anchoros.inbox.ThoughtCategory;
 import com.anchoros.inbox.ThoughtMapper;
 import com.anchoros.life.Habit;
 import com.anchoros.life.HabitMapper;
+import com.anchoros.life.LifeLeisureService;
 import com.anchoros.life.LifeService;
+import com.anchoros.life.MediaItemMapper;
+import com.anchoros.life.TravelTripMapper;
 import com.anchoros.mainline.*;
 import com.anchoros.pipeline.JobApplicationMapper;
 import com.anchoros.pipeline.JobStage;
@@ -44,6 +47,8 @@ public class DataInitializer implements CommandLineRunner {
     private final HealthProfileMapper healthProfileMapper;
     private final MedicalRecordMapper medicalMapper;
     private final WorkoutLogMapper workoutMapper;
+    private final MediaItemMapper mediaMapper;
+    private final TravelTripMapper tripMapper;
 
     private final MainlineService mainlineService;
     private final InboxService inboxService;
@@ -51,6 +56,7 @@ public class DataInitializer implements CommandLineRunner {
     private final LifeService lifeService;
     private final ReviewService reviewService;
     private final HealthService healthService;
+    private final LifeLeisureService leisureService;
 
     public DataInitializer(
             MainlineGoalMapper goalMapper,
@@ -65,12 +71,15 @@ public class DataInitializer implements CommandLineRunner {
             HealthProfileMapper healthProfileMapper,
             MedicalRecordMapper medicalMapper,
             WorkoutLogMapper workoutMapper,
+            MediaItemMapper mediaMapper,
+            TravelTripMapper tripMapper,
             MainlineService mainlineService,
             InboxService inboxService,
             PipelineService pipelineService,
             LifeService lifeService,
             ReviewService reviewService,
-            HealthService healthService
+            HealthService healthService,
+            LifeLeisureService leisureService
     ) {
         this.goalMapper = goalMapper;
         this.taskMapper = taskMapper;
@@ -84,12 +93,15 @@ public class DataInitializer implements CommandLineRunner {
         this.healthProfileMapper = healthProfileMapper;
         this.medicalMapper = medicalMapper;
         this.workoutMapper = workoutMapper;
+        this.mediaMapper = mediaMapper;
+        this.tripMapper = tripMapper;
         this.mainlineService = mainlineService;
         this.inboxService = inboxService;
         this.pipelineService = pipelineService;
         this.lifeService = lifeService;
         this.reviewService = reviewService;
         this.healthService = healthService;
+        this.leisureService = leisureService;
     }
 
     @Override
@@ -309,5 +321,32 @@ public class DataInitializer implements CommandLineRunner {
             healthService.createWorkout(today.minusDays(3), "力量", 45, "HIGH", 260, 56.6, "核心与背部训练，肩颈放松很多");
             healthService.createWorkout(today.minusDays(1), "瑜伽", 30, "LOW", 110, 56.5, "晚间拉伸放松，入睡质量提升");
         }
+
+        if (mediaMapper.selectCount(null) == 0) {
+            leisureService.createMedia("BOOK", "置身事内", "兰小欢", "DONE", 5, "经济,通识",
+                    today.minusDays(28), null, "把地方政府与宏观经济讲得极度通透，建立了很多现实世界的底层认知框架。");
+            leisureService.createMedia("BOOK", "数据密集型应用系统设计 (DDIA)", "Martin Kleppmann", "DOING", 5, "技术,分布式",
+                    null, null, "精读复制与事务章节中，每一章都能直接和后端实践呼应。");
+            leisureService.createMedia("MOVIE", "星际穿越", "克里斯托弗·诺兰", "DONE", 5, "科幻,经典",
+                    today.minusDays(14), null, "重刷依然震撼，配乐与时间张力把情绪推到了极点。");
+            leisureService.createMedia("PODCAST", "纵横四海 · 精力管理与长期主义", "携隐Melody", "WISH", 0, "播客,生活方式",
+                    null, null, "留着周末长跑或散步时慢慢听。");
+        }
+
+        if (tripMapper.selectCount(null) == 0) {
+            leisureService.createTrip("云南大理 · 洱海慢生活", "DONE",
+                    today.minusDays(90), today.minusDays(85), 4200.0, 3980.0, "好友 2 人",
+                    "防晒霜,墨镜,相机,舒适跑鞋,薄外套",
+                    "龙龛码头晨跑看日出、喜洲古镇麦田咖啡、环洱海西线骑行，节奏极其治愈。", null);
+            leisureService.createTrip("日本京都 · 春季赏樱与古寺漫步", "PLANNED",
+                    today.plusDays(42), today.plusDays(48), 9500.0, null, "独行 / 自由行",
+                    "护照签证,西瓜卡,转换插头,移动WiFi,岚山小火车预约",
+                    "哲学之道晨走、伏见稻荷大社避开人流早起登顶、宇治抹茶体验。", null);
+            leisureService.createTrip("新疆北疆 · 喀纳斯秋色环线", "WISH",
+                    null, null, 11000.0, null, "待定",
+                    "冲锋衣,保温杯,长焦镜头,无人机电池",
+                    "禾木晨雾、赛里木湖自驾、五彩滩日落。", null);
+        }
     }
 }
+

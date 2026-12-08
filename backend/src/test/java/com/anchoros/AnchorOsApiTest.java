@@ -341,4 +341,76 @@ class AnchorOsApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.weightKg").value(59.8));
     }
+
+    @Test
+    void v23_mediaItemsAndTravelTrips() throws Exception {
+        // 1. 书影音馆新增与更新评分
+        MvcResult mediaRes = mockMvc.perform(post("/api/life/media")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "mediaType": "BOOK",
+                                  "title": "纳瓦尔宝典",
+                                  "creator": "埃里克·乔根森",
+                                  "status": "DOING",
+                                  "rating": 4,
+                                  "tags": "思维,财富",
+                                  "comment": "关于杠杆与专长的思考很启发人"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.title").value("纳瓦尔宝典"))
+                .andReturn();
+        long mediaId = objectMapper.readTree(mediaRes.getResponse().getContentAsString())
+                .path("data").path("id").asLong();
+
+        mockMvc.perform(put("/api/life/media/" + mediaId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "mediaType": "BOOK",
+                                  "title": "纳瓦尔宝典",
+                                  "creator": "埃里克·乔根森",
+                                  "status": "DONE",
+                                  "rating": 5,
+                                  "tags": "思维,财富,年度推荐"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("DONE"))
+                .andExpect(jsonPath("$.data.rating").value(5));
+
+        mockMvc.perform(get("/api/life/media?mediaType=BOOK"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].title").value("纳瓦尔宝典"));
+
+        // 2. 旅行计划与足迹 CRUD
+        MvcResult tripRes = mockMvc.perform(post("/api/life/trips")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "destination": "云南大理 · 洱海环线",
+                                  "status": "PLANNED",
+                                  "startDate": "2027-03-10",
+                                  "endDate": "2027-03-15",
+                                  "budgetAmount": 4500.0,
+                                  "companions": "好友同行",
+                                  "checklist": "身份证,防晒霜,相机,薄外套",
+                                  "highlights": "喜洲麦田、龙龛码头日出、环洱海骑行"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.destination").value("云南大理 · 洱海环线"))
+                .andReturn();
+        long tripId = objectMapper.readTree(tripRes.getResponse().getContentAsString())
+                .path("data").path("id").asLong();
+
+        mockMvc.perform(get("/api/life/trips"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].budgetAmount").value(4500.0));
+
+        mockMvc.perform(delete("/api/life/trips/" + tripId))
+                .andExpect(status().isOk());
+    }
 }
+
