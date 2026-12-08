@@ -49,6 +49,16 @@ CREATE TABLE IF NOT EXISTS thoughts (
     category VARCHAR(20) NOT NULL DEFAULT 'IDEA',
     status VARCHAR(20) NOT NULL DEFAULT 'PARKED',
     promoted_task_id BIGINT,
+    desire_score INT,
+    value_score INT,
+    effort_level VARCHAR(20),
+    conflict_level VARCHAR(20),
+    cooling_until DATE,
+    decision_outcome VARCHAR(30) DEFAULT 'UNDECIDED',
+    drop_reason VARCHAR(500),
+    goal_statement VARCHAR(300),
+    mvp_action VARCHAR(300),
+    stop_loss_rule VARCHAR(300),
     created_at TIMESTAMP NOT NULL,
     updated_at TIMESTAMP NOT NULL
 );
@@ -59,6 +69,19 @@ CREATE TABLE IF NOT EXISTS knowledge_notes (
     tag VARCHAR(40) NOT NULL DEFAULT '知识沉淀',
     content VARCHAR(4000) NOT NULL,
     source_thought_id BIGINT,
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS learning_topics (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(120) NOT NULL,
+    category VARCHAR(30) NOT NULL DEFAULT '技术',
+    status VARCHAR(20) NOT NULL DEFAULT 'LEARNING',
+    progress_percent INT NOT NULL DEFAULT 0,
+    resource_link VARCHAR(300),
+    next_action VARCHAR(220),
+    notes VARCHAR(1500),
     created_at TIMESTAMP NOT NULL,
     updated_at TIMESTAMP NOT NULL
 );

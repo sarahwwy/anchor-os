@@ -2,6 +2,8 @@ package com.anchoros.common;
 
 import com.anchoros.inbox.InboxService;
 import com.anchoros.inbox.KnowledgeNoteMapper;
+import com.anchoros.inbox.LearningTopicMapper;
+import com.anchoros.inbox.Thought;
 import com.anchoros.inbox.ThoughtCategory;
 import com.anchoros.inbox.ThoughtMapper;
 import com.anchoros.life.Habit;
@@ -20,7 +22,7 @@ import org.springframework.stereotype.Component;
 import java.time.LocalDate;
 
 /**
- * 首次启动且对应表为空时，写入温和的开箱引导示例数据，方便零配置体验 AnchorOS V2 全维度工作台。
+ * 首次启动且对应表为空时，写入温和的开箱引导示例数据，方便零配置体验 AnchorOS 全维度工作台。
  */
 @Component
 @Profile("!test")
@@ -31,6 +33,7 @@ public class DataInitializer implements CommandLineRunner {
     private final MilestoneMapper milestoneMapper;
     private final ThoughtMapper thoughtMapper;
     private final KnowledgeNoteMapper noteMapper;
+    private final LearningTopicMapper learningMapper;
     private final JobApplicationMapper jobMapper;
     private final HabitMapper habitMapper;
     private final DailyReviewMapper reviewMapper;
@@ -47,6 +50,7 @@ public class DataInitializer implements CommandLineRunner {
             MilestoneMapper milestoneMapper,
             ThoughtMapper thoughtMapper,
             KnowledgeNoteMapper noteMapper,
+            LearningTopicMapper learningMapper,
             JobApplicationMapper jobMapper,
             HabitMapper habitMapper,
             DailyReviewMapper reviewMapper,
@@ -61,6 +65,7 @@ public class DataInitializer implements CommandLineRunner {
         this.milestoneMapper = milestoneMapper;
         this.thoughtMapper = thoughtMapper;
         this.noteMapper = noteMapper;
+        this.learningMapper = learningMapper;
         this.jobMapper = jobMapper;
         this.habitMapper = habitMapper;
         this.reviewMapper = reviewMapper;
@@ -143,10 +148,50 @@ public class DataInitializer implements CommandLineRunner {
         }
 
         if (thoughtMapper.selectCount(null) == 0) {
-            inboxService.createThought("看到有人用 Rust 重写命令行工具，有点手痒想学——先停在停车场，拿到 Offer 后再安排。", ThoughtCategory.IDEA);
-            inboxService.createThought("AnchorOS 原型同步进代码后，持续打磨日常使用体验。", ThoughtCategory.WORK);
+            Thought tRust = inboxService.createThought("看到有人用 Rust 重写命令行工具，有点手痒想学——先停在停车场，拿到 Offer 后再安排。", ThoughtCategory.IDEA);
+            inboxService.evaluateThought(tRust.getId(), new InboxService.EvaluateInput(
+                    3, 4, "HIGH", "HIGH", today.plusDays(7), "SOMEDAY",
+                    "", "系统学习 Rust 并写 1 个本地效率小工具", "周末花 2 小时跑通 Rust Book 前 4 章", "当前求职主线未收口前绝不开启"
+            ));
+
+            Thought tAnchor = inboxService.createThought("把 AnchorOS 扩展成覆盖想法孵化、健康就医、书影音、旅行与财务的个人全生命周期 OS。", ThoughtCategory.WORK);
+            inboxService.evaluateThought(tAnchor.getId(), new InboxService.EvaluateInput(
+                    5, 5, "MEDIUM", "LOW", null, "INCUBATING",
+                    "", "分 V2.1~V2.4 四个小版本逐步上线个人全维度管理", "先完成 V2.1 想法评估与孵化漏斗闭环", "每个小版本严格控制 2~3 张表，拒绝过度设计"
+            ));
+
             inboxService.createThought("收到一家拒绝通知时有点心慌，深呼吸提醒自己：筛选掉不匹配不等于否定积累。", ThoughtCategory.MOOD);
             inboxService.createThought("周末送洗冬季外套，顺便补一袋浅烘挂耳咖啡。", ThoughtCategory.LIFE);
+        }
+
+        if (learningMapper.selectCount(null) == 0) {
+            inboxService.createLearningTopic(
+                    "高并发系统设计与分布式一致性实战",
+                    "技术",
+                    "LEARNING",
+                    65,
+                    "https://ddia.vonng.com/",
+                    "整理缓存双写一致性与分布式事务 2 份口述脑图",
+                    "结合面试高频追问，每学完一章沉淀 1 张知识卡片。"
+            );
+            inboxService.createLearningTopic(
+                    "Spring Boot 3 + MyBatis-Plus + Vue 3 个人全栈体系",
+                    "技术",
+                    "LEARNING",
+                    80,
+                    "",
+                    "完成 AnchorOS 通用本地文件上传与跨模块数据汇总",
+                    "以战代练，把自己的个人系统作为长期作品打磨。"
+            );
+            inboxService.createLearningTopic(
+                    "个人资产配置与指数基金定投入门",
+                    "理财",
+                    "PLANNED",
+                    20,
+                    "",
+                    "梳理现有储蓄结构并建立每月 1 次的资产快照习惯",
+                    "不追短期热点，重在建立稳健安全垫与现金流意识。"
+            );
         }
 
         if (noteMapper.selectCount(null) == 0) {

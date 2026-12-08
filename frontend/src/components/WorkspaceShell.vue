@@ -64,6 +64,7 @@ const tasks = ref([])
 const milestones = ref([])
 const thoughts = ref([])
 const notes = ref([])
+const learningTopics = ref([])
 const jobs = ref([])
 const habitMatrix = ref({ dates: [], habits: [] })
 const todayReview = ref(null)
@@ -250,6 +251,7 @@ async function loadAll() {
       milestoneData,
       thoughtData,
       noteData,
+      learningData,
       jobData,
       habitData,
       todayRevData,
@@ -262,6 +264,7 @@ async function loadAll() {
       api.listMilestones(),
       api.listThoughts(),
       api.listNotes(),
+      api.listLearningTopics(),
       api.listJobs(),
       api.getHabitMatrix(7),
       api.getReviewByDate(),
@@ -275,6 +278,7 @@ async function loadAll() {
     milestones.value = milestoneData
     thoughts.value = thoughtData
     notes.value = noteData
+    learningTopics.value = learningData
     jobs.value = jobData
     habitMatrix.value = habitData
     todayReview.value = todayRevData
@@ -525,6 +529,60 @@ async function handleDeleteNote(id) {
     notes.value = await api.listNotes()
     await refreshSummary()
     message.success('已删除知识卡片')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleEvaluateThought({ id, ...payload }) {
+  try {
+    await api.evaluateThought(id, payload)
+    thoughts.value = await api.listThoughts()
+    await refreshSummary()
+    message.success('想法评估与孵化卡已保存')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleIncubateMilestone(id) {
+  try {
+    await api.incubateThoughtToMilestone(id)
+    const [thData, msData] = await Promise.all([api.listThoughts(), api.listMilestones()])
+    thoughts.value = thData
+    milestones.value = msData
+    await refreshSummary()
+    message.success('已立项为阶段里程碑，可在「主线拆解」查看')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleCreateLearning(payload) {
+  try {
+    await api.createLearningTopic(payload)
+    learningTopics.value = await api.listLearningTopics()
+    message.success('学习主题已创建')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleUpdateLearning({ id, ...payload }) {
+  try {
+    await api.updateLearningTopic(id, payload)
+    learningTopics.value = await api.listLearningTopics()
+    message.success('学习主题已更新')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleDeleteLearning(id) {
+  try {
+    await api.deleteLearningTopic(id)
+    learningTopics.value = await api.listLearningTopics()
+    message.success('已删除学习主题')
   } catch (err) {
     message.error(err.message)
   }
@@ -951,7 +1009,10 @@ onBeforeUnmount(() => {
               v-else-if="activeView === 'mind'"
               :thoughts="thoughts"
               :notes="notes"
+              :learning-topics="learningTopics"
               @create-thought="handleCreateThought"
+              @evaluate-thought="handleEvaluateThought"
+              @incubate-milestone="handleIncubateMilestone"
               @promote-thought="handlePromoteThought"
               @convert-thought-note="handleConvertThoughtToNote"
               @update-thought-status="handleUpdateThoughtStatus"
@@ -959,6 +1020,9 @@ onBeforeUnmount(() => {
               @create-note="handleCreateNote"
               @update-note="handleUpdateNote"
               @delete-note="handleDeleteNote"
+              @create-learning="handleCreateLearning"
+              @update-learning="handleUpdateLearning"
+              @delete-learning="handleDeleteLearning"
             />
 
             <PipelineView

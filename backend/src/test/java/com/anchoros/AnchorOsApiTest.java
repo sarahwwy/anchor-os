@@ -202,4 +202,70 @@ class AnchorOsApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.checked").value(false));
     }
+
+    @Test
+    void v21_thoughtIncubationAndLearningTopics() throws Exception {
+        // 1. 创建想法并进行四维评估 + 1 页孵化卡填写
+        MvcResult thRes = mockMvc.perform(post("/api/inbox/thoughts")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\": \"做一个个人年度复盘自动生成器\", \"category\": \"IDEA\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        long thId = objectMapper.readTree(thRes.getResponse().getContentAsString())
+                .path("data").path("id").asLong();
+
+        mockMvc.perform(put("/api/inbox/thoughts/" + thId + "/evaluate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "desireScore": 5,
+                                  "valueScore": 4,
+                                  "effortLevel": "MEDIUM",
+                                  "conflictLevel": "LOW",
+                                  "coolingUntil": "2026-12-15",
+                                  "decisionOutcome": "INCUBATING",
+                                  "goalStatement": "自动聚合每月生活与工作足迹",
+                                  "mvpAction": "花 2 小时先做出月度任务与复盘统计接口",
+                                  "stopLossRule": "若连续 2 周没点开就精简为纯导出脚本"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.desireScore").value(5))
+                .andExpect(jsonPath("$.data.decisionOutcome").value("INCUBATING"))
+                .andExpect(jsonPath("$.data.mvpAction").value("花 2 小时先做出月度任务与复盘统计接口"));
+
+        // 2. 一键将孵化卡立项为阶段里程碑
+        mockMvc.perform(post("/api/inbox/thoughts/" + thId + "/incubate-milestone"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.thought.status").value("PROMOTED"))
+                .andExpect(jsonPath("$.data.milestone.title").value("自动聚合每月生活与工作足迹"));
+
+        // 3. 学习主题 CRUD
+        MvcResult lrRes = mockMvc.perform(post("/api/inbox/learning")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "DDIA 分布式数据系统",
+                                  "category": "技术",
+                                  "status": "LEARNING",
+                                  "progressPercent": 35,
+                                  "nextAction": "读完第 5 章主从复制并输出卡片"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.progressPercent").value(35))
+                .andReturn();
+        long lrId = objectMapper.readTree(lrRes.getResponse().getContentAsString())
+                .path("data").path("id").asLong();
+
+        mockMvc.perform(put("/api/inbox/learning/" + lrId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\": \"DDIA 分布式数据系统\", \"progressPercent\": 50, \"status\": \"LEARNING\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.progressPercent").value(50));
+
+        mockMvc.perform(get("/api/inbox/learning"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].title").value("DDIA 分布式数据系统"));
+    }
 }

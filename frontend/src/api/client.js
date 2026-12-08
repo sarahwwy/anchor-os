@@ -113,6 +113,17 @@ export const api = {
       method: 'POST',
     })
   },
+  evaluateThought(id, data) {
+    return request(`/api/inbox/thoughts/${id}/evaluate`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    })
+  },
+  incubateThoughtToMilestone(id) {
+    return request(`/api/inbox/thoughts/${id}/incubate-milestone`, {
+      method: 'POST',
+    })
+  },
   convertThoughtToNote(id) {
     return request(`/api/inbox/thoughts/${id}/to-note`, {
       method: 'POST',
@@ -140,6 +151,26 @@ export const api = {
   },
   deleteNote(id) {
     return request(`/api/inbox/notes/${id}`, {
+      method: 'DELETE',
+    })
+  },
+  listLearningTopics() {
+    return request('/api/inbox/learning')
+  },
+  createLearningTopic(data) {
+    return request('/api/inbox/learning', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+  updateLearningTopic(id, data) {
+    return request(`/api/inbox/learning/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    })
+  },
+  deleteLearningTopic(id) {
+    return request(`/api/inbox/learning/${id}`, {
       method: 'DELETE',
     })
   },
