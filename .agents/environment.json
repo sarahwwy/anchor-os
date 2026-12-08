@@ -1,0 +1,3 @@
+{
+  "install": "mkdir -p \"$HOME/.m2\" && if [ ! -f \"$HOME/.m2/settings.xml\" ]; then printf '<settings>\\n  <mirrors>\\n    <mirror>\\n      <id>google-maven-central</id>\\n      <name>GCS Maven Central mirror</name>\\n      <url>https://maven-central.storage-download.googleapis.com/maven2</url>\\n      <mirrorOf>central</mirrorOf>\\n    </mirror>\\n  </mirrors>\\n</settings>\\n' > \"$HOME/.m2/settings.xml\"; fi && mvn -B -f backend/pom.xml dependency:go-offline test-compile && npm --prefix frontend ci --no-audit --no-fund"
+}
