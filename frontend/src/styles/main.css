@@ -320,6 +320,20 @@ button {
   color: var(--amber-ink);
 }
 
+.nmenu-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.nmenu-label-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .sidebar-timer {
   margin: 0 10px 10px;
   padding: 12px;
