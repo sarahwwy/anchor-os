@@ -36,7 +36,10 @@
 
   --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
 
-  min-height: 100vh;
+  position: relative;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
   width: 100%;
   background-color: var(--bg-page);
   color: var(--ink-1);
@@ -224,8 +227,7 @@ body {
 /* ================= Topbar & Accent Switcher ================= */
 .topbar {
   height: 56px;
-  position: sticky;
-  top: 0;
+  flex-shrink: 0;
   z-index: 20;
   padding: 0 24px;
   display: flex;

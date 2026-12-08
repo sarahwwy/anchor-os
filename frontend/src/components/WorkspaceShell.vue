@@ -39,6 +39,7 @@ const sidebarCollapsed = ref(false)
 const mobileNavOpen = ref(false)
 const isMobile = ref(false)
 const loading = ref(true)
+const contentRef = ref(null)
 
 // ==================== Domain Data ====================
 const summary = ref({
@@ -221,6 +222,7 @@ const menuOptions = computed(() => [
 function switchView(view) {
   activeView.value = view
   mobileNavOpen.value = false
+  contentRef.value?.scrollTo({ top: 0 })
 }
 
 function handleToggleTheme() {
@@ -703,7 +705,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="aos-app" :data-theme="theme" :data-accent="accent">
-    <NLayout has-sider style="min-height: 100vh; width: 100%">
+    <NLayout position="absolute" has-sider>
       <!-- 桌面端左侧 Naive UI 折叠导航栏 -->
       <NLayoutSider
         v-if="!isMobile"
@@ -713,7 +715,7 @@ onBeforeUnmount(() => {
         :width="240"
         :collapsed="sidebarCollapsed"
         class="aos-n-sider"
-        content-style="display: flex; flex-direction: column; height: 100vh; position: sticky; top: 0;"
+        content-style="display: flex; flex-direction: column; height: 100%; overflow: hidden;"
       >
         <div class="sidebar-brand">
           <div class="brand-left">
@@ -809,8 +811,11 @@ onBeforeUnmount(() => {
         </NDrawerContent>
       </NDrawer>
 
-      <!-- 右侧主内容区 -->
-      <NLayout style="background: var(--bg-page)">
+      <!-- 右侧主内容区（顶部固定 + 内容区独立滚动） -->
+      <NLayout
+        style="height: 100%; background: var(--bg-page)"
+        content-style="display: flex; flex-direction: column; height: 100%; overflow: hidden;"
+      >
         <NLayoutHeader bordered class="topbar">
           <div class="topbar-left">
             <NButton
@@ -900,7 +905,11 @@ onBeforeUnmount(() => {
           </div>
         </NLayoutHeader>
 
-        <NLayoutContent content-style="background: var(--bg-page);">
+        <NLayoutContent
+          ref="contentRef"
+          style="flex: 1; min-height: 0"
+          content-style="background: var(--bg-page); min-height: 100%;"
+        >
           <main class="workspace-main">
             <HubView
               v-if="activeView === 'hub'"
