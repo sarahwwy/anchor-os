@@ -1,0 +1,104 @@
+-- AnchorOS V2 显式建表脚本（兼容 H2 MODE=MySQL 与 MySQL 8.0）
+
+CREATE TABLE IF NOT EXISTS mainline_goals (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(120) NOT NULL,
+    description VARCHAR(500),
+    start_date DATE NOT NULL,
+    target_date DATE,
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS focus_tasks (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(200) NOT NULL,
+    notes VARCHAR(500),
+    status VARCHAR(20) NOT NULL DEFAULT 'TODO',
+    focus_date DATE NOT NULL,
+    source_thought_id BIGINT,
+    origin_label VARCHAR(60),
+    estimated_pomodoros INT NOT NULL DEFAULT 1,
+    completed_pomodoros INT NOT NULL DEFAULT 0,
+    completed_at TIMESTAMP,
+    created_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS milestones (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    code VARCHAR(16) NOT NULL,
+    title VARCHAR(120) NOT NULL,
+    due_label VARCHAR(40),
+    sort_order INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS milestone_steps (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    milestone_id BIGINT NOT NULL,
+    text VARCHAR(220) NOT NULL,
+    done BOOLEAN NOT NULL DEFAULT FALSE,
+    sort_order INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS thoughts (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    content VARCHAR(1000) NOT NULL,
+    category VARCHAR(20) NOT NULL DEFAULT 'IDEA',
+    status VARCHAR(20) NOT NULL DEFAULT 'PARKED',
+    promoted_task_id BIGINT,
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS knowledge_notes (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(120) NOT NULL,
+    tag VARCHAR(40) NOT NULL DEFAULT '知识沉淀',
+    content VARCHAR(4000) NOT NULL,
+    source_thought_id BIGINT,
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS job_applications (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    company VARCHAR(100) NOT NULL,
+    role VARCHAR(100) NOT NULL,
+    stage VARCHAR(20) NOT NULL DEFAULT 'APPLIED',
+    match_score INT NOT NULL DEFAULT 85,
+    salary VARCHAR(60),
+    next_step VARCHAR(200),
+    notes VARCHAR(2000),
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS habits (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(60) NOT NULL,
+    tag VARCHAR(24) NOT NULL DEFAULT '习惯',
+    sort_order INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS habit_checkins (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    habit_id BIGINT NOT NULL,
+    checkin_date DATE NOT NULL,
+    created_at TIMESTAMP NOT NULL,
+    CONSTRAINT uk_habit_checkin_day UNIQUE (habit_id, checkin_date)
+);
+
+CREATE TABLE IF NOT EXISTS daily_reviews (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    review_date DATE NOT NULL,
+    energy_level INT NOT NULL DEFAULT 3,
+    progress_note VARCHAR(1000),
+    distraction_note VARCHAR(1000),
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL,
+    CONSTRAINT uk_daily_review_date UNIQUE (review_date)
+);
