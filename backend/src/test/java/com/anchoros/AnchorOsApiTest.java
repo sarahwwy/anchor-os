@@ -412,5 +412,74 @@ class AnchorOsApiTest {
         mockMvc.perform(delete("/api/life/trips/" + tripId))
                 .andExpect(status().isOk());
     }
+
+    @Test
+    void v24_financeAlmanacRemindersAndExport() throws Exception {
+        // 1. 保存两期月度资产快照并校验自由跑道与净资产
+        mockMvc.perform(post("/api/finance/snapshots")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "snapshotMonth": "2026-11",
+                                  "cashAmount": 80000,
+                                  "investmentAmount": 120000,
+                                  "debtAmount": 10000,
+                                  "monthlyExpense": 8000,
+                                  "notes": "11 月盘点"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.netWorth").value(190000.0));
+
+        mockMvc.perform(post("/api/finance/snapshots")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "snapshotMonth": "2026-12",
+                                  "cashAmount": 85000,
+                                  "investmentAmount": 125000,
+                                  "debtAmount": 8000,
+                                  "monthlyExpense": 8000,
+                                  "notes": "12 月盘点"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.netWorth").value(202000.0));
+
+        // 2. 新增固定订阅
+        mockMvc.perform(post("/api/finance/subscriptions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "iCloud+ 200GB",
+                                  "category": "云存储",
+                                  "amount": 21.0,
+                                  "billingCycle": "MONTHLY",
+                                  "nextBillingDate": "%s",
+                                  "active": true
+                                }
+                                """.formatted(java.time.LocalDate.now().plusDays(5))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("iCloud+ 200GB"));
+
+        // 3. 跨领域人生年鉴聚合
+        mockMvc.perform(get("/api/reviews/almanac"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.latestNetWorth").value(202000.0))
+                .andExpect(jsonPath("$.data.runwayMonths").value(25.3));
+
+        // 4. 跨模块近期提醒
+        mockMvc.perform(get("/api/summary/reminders"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(org.hamcrest.Matchers.greaterThanOrEqualTo(1)));
+
+        // 5. 全量 JSON 备份导出
+        mockMvc.perform(get("/api/export/backup"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value("V2.4"))
+                .andExpect(jsonPath("$.assetSnapshots").isArray())
+                .andExpect(jsonPath("$.recurringSubscriptions").isArray());
+    }
 }
+
 

@@ -354,6 +354,55 @@ export const api = {
       method: 'DELETE',
     })
   },
+
+  // 财务域：月度资产快照与固定订阅
+  listAssetSnapshots() {
+    return request('/api/finance/snapshots')
+  },
+  saveAssetSnapshot(data) {
+    return request('/api/finance/snapshots', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+  deleteAssetSnapshot(id) {
+    return request(`/api/finance/snapshots/${id}`, {
+      method: 'DELETE',
+    })
+  },
+  listSubscriptions() {
+    return request('/api/finance/subscriptions')
+  },
+  createSubscription(data) {
+    return request('/api/finance/subscriptions', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+  updateSubscription(id, data) {
+    return request(`/api/finance/subscriptions/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    })
+  },
+  deleteSubscription(id) {
+    return request(`/api/finance/subscriptions/${id}`, {
+      method: 'DELETE',
+    })
+  },
+
+  // 跨领域聚合：人生年鉴、近期提醒与全量 JSON 备份
+  getLifeAlmanac(year) {
+    const q = year ? `?year=${encodeURIComponent(year)}` : ''
+    return request(`/api/reviews/almanac${q}`)
+  },
+  getReminders() {
+    return request('/api/summary/reminders')
+  },
+  getBackupDownloadUrl() {
+    return '/api/export/backup'
+  },
 }
+
 
 

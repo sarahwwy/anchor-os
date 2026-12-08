@@ -1,5 +1,8 @@
 package com.anchoros.common;
 
+import com.anchoros.finance.AssetSnapshotMapper;
+import com.anchoros.finance.FinanceService;
+import com.anchoros.finance.RecurringSubscriptionMapper;
 import com.anchoros.health.HealthProfileMapper;
 import com.anchoros.health.HealthService;
 import com.anchoros.health.MedicalRecordMapper;
@@ -27,6 +30,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
+import java.time.YearMonth;
 
 /**
  * 首次启动且对应表为空时，写入温和的开箱引导示例数据，方便零配置体验 AnchorOS 全维度工作台。
@@ -49,6 +53,8 @@ public class DataInitializer implements CommandLineRunner {
     private final WorkoutLogMapper workoutMapper;
     private final MediaItemMapper mediaMapper;
     private final TravelTripMapper tripMapper;
+    private final AssetSnapshotMapper snapshotMapper;
+    private final RecurringSubscriptionMapper subscriptionMapper;
 
     private final MainlineService mainlineService;
     private final InboxService inboxService;
@@ -57,6 +63,7 @@ public class DataInitializer implements CommandLineRunner {
     private final ReviewService reviewService;
     private final HealthService healthService;
     private final LifeLeisureService leisureService;
+    private final FinanceService financeService;
 
     public DataInitializer(
             MainlineGoalMapper goalMapper,
@@ -73,13 +80,16 @@ public class DataInitializer implements CommandLineRunner {
             WorkoutLogMapper workoutMapper,
             MediaItemMapper mediaMapper,
             TravelTripMapper tripMapper,
+            AssetSnapshotMapper snapshotMapper,
+            RecurringSubscriptionMapper subscriptionMapper,
             MainlineService mainlineService,
             InboxService inboxService,
             PipelineService pipelineService,
             LifeService lifeService,
             ReviewService reviewService,
             HealthService healthService,
-            LifeLeisureService leisureService
+            LifeLeisureService leisureService,
+            FinanceService financeService
     ) {
         this.goalMapper = goalMapper;
         this.taskMapper = taskMapper;
@@ -95,6 +105,8 @@ public class DataInitializer implements CommandLineRunner {
         this.workoutMapper = workoutMapper;
         this.mediaMapper = mediaMapper;
         this.tripMapper = tripMapper;
+        this.snapshotMapper = snapshotMapper;
+        this.subscriptionMapper = subscriptionMapper;
         this.mainlineService = mainlineService;
         this.inboxService = inboxService;
         this.pipelineService = pipelineService;
@@ -102,6 +114,7 @@ public class DataInitializer implements CommandLineRunner {
         this.reviewService = reviewService;
         this.healthService = healthService;
         this.leisureService = leisureService;
+        this.financeService = financeService;
     }
 
     @Override
@@ -347,6 +360,26 @@ public class DataInitializer implements CommandLineRunner {
                     "冲锋衣,保温杯,长焦镜头,无人机电池",
                     "禾木晨雾、赛里木湖自驾、五彩滩日落。", null);
         }
+
+        if (snapshotMapper.selectCount(null) == 0) {
+            YearMonth ym = YearMonth.now();
+            financeService.saveSnapshot(ym.minusMonths(3).toString(), 68000, 95000, 8000, 7500, "建立紧急备用金 + 宽基指数定投");
+            financeService.saveSnapshot(ym.minusMonths(2).toString(), 72000, 102000, 6000, 7200, "控制非必要消费，安全垫稳步增厚");
+            financeService.saveSnapshot(ym.minusMonths(1).toString(), 76500, 108000, 4000, 7400, "年终盘点前保持高流动性");
+            financeService.saveSnapshot(ym.toString(), 82000, 115000, 2000, 7500, "自由跑道已超过 26 个月，面对职业选择从容许多");
+        }
+
+        if (subscriptionMapper.selectCount(null) == 0) {
+            financeService.createSubscription("iCloud+ 200GB 云存储", "云服务", 21.0, "MONTHLY",
+                    today.plusDays(6), true, "备份照片与个人文档");
+            financeService.createSubscription("云服务器 (轻量应用)", "开发工具", 48.0, "MONTHLY",
+                    today.plusDays(14), true, "个人项目与实验环境托管");
+            financeService.createSubscription("Apple Music / 播客会员", "精神滋养", 11.0, "MONTHLY",
+                    today.plusDays(19), true, "专注白噪音与日常听歌");
+            financeService.createSubscription("年度体检 / 运动健身卡", "健康投资", 1800.0, "YEARLY",
+                    today.plusDays(28), true, "固定年度健康预算");
+        }
     }
 }
+
 

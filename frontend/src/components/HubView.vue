@@ -9,6 +9,7 @@ const props = defineProps({
   thoughts: { type: Array, required: true },
   habitMatrix: { type: Object, required: true },
   todayReview: { type: Object, default: null },
+  reminders: { type: Array, default: () => [] },
   timer: { type: Object, required: true },
   loading: { type: Boolean, default: false },
 })
@@ -88,6 +89,16 @@ function catLabel(c) {
 
 function catTagType(c) {
   return { IDEA: 'warning', WORK: 'info', LIFE: 'success', MOOD: 'error' }[c] || 'default'
+}
+
+function reminderTagType(type) {
+  return { MEDICAL: 'error', COOLING: 'warning', TRAVEL: 'success', SUBSCRIPTION: 'info' }[type] || 'default'
+}
+
+function formatDaysLeft(days) {
+  if (days < 0) return `已过 ${Math.abs(days)} 天`
+  if (days === 0) return '今天'
+  return `${days} 天后`
 }
 
 function formatTime(iso) {
@@ -176,6 +187,38 @@ function handleThoughtKeydown(e) {
           <NButton text type="primary" size="small" @click="emit('navigate', 'pipeline')">打开看板 →</NButton>
         </div>
       </div>
+    </section>
+
+    <!-- 跨模块近期提醒微行（冷静期复议 / 健康复查 / 旅行出发 / 订阅续费） -->
+    <section
+      v-if="reminders.length > 0"
+      class="panel-soft"
+      style="padding: 10px 14px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap"
+      aria-label="近期跨模块提醒"
+    >
+      <span class="muted" style="font-size: 12px; font-weight: 500; flex-shrink: 0">近期提醒</span>
+      <button
+        v-for="(r, idx) in reminders.slice(0, 4)"
+        :key="`${r.type}-${idx}`"
+        type="button"
+        class="row-item"
+        style="
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 4px 10px;
+          border-radius: 999px;
+          border: 1px solid var(--line);
+          background: var(--bg-surface);
+          font-size: 12.5px;
+          cursor: pointer;
+        "
+        @click="emit('navigate', r.type === 'COOLING' ? 'mind' : r.domain)"
+      >
+        <NTag size="tiny" :type="reminderTagType(r.type)" :bordered="false">{{ r.tag }}</NTag>
+        <span>{{ r.title }}</span>
+        <span class="muted tnum" style="font-size: 11.5px">{{ formatDaysLeft(r.daysLeft) }}</span>
+      </button>
     </section>
 
     <!-- 非对称双栏主工作区 -->

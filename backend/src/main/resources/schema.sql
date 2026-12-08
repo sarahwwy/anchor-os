@@ -199,3 +199,30 @@ CREATE TABLE IF NOT EXISTS travel_trips (
     updated_at TIMESTAMP NOT NULL
 );
 
+-- V2.4: 财务安全垫与固定订阅
+CREATE TABLE IF NOT EXISTS asset_snapshots (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    snapshot_month VARCHAR(7) NOT NULL UNIQUE,
+    cash_amount DOUBLE NOT NULL DEFAULT 0,
+    investment_amount DOUBLE NOT NULL DEFAULT 0,
+    debt_amount DOUBLE NOT NULL DEFAULT 0,
+    monthly_expense DOUBLE NOT NULL DEFAULT 0,
+    notes VARCHAR(500),
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS recurring_subscriptions (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(80) NOT NULL,
+    category VARCHAR(30),
+    amount DOUBLE NOT NULL,
+    billing_cycle VARCHAR(16) NOT NULL DEFAULT 'MONTHLY',
+    next_billing_date DATE,
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    notes VARCHAR(300),
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
+

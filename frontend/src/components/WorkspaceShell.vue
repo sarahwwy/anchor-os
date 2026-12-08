@@ -19,8 +19,8 @@ import {
 import { api } from '../api/client'
 import HubView from './HubView.vue'
 import WorkView from './WorkView.vue'
-import MindView from './MindView.vue'
 import HealthView from './HealthView.vue'
+import FinanceView from './FinanceView.vue'
 import LifeView from './LifeView.vue'
 import ReviewView from './ReviewView.vue'
 
@@ -81,9 +81,13 @@ const workouts = ref([])
 const habitMatrix = ref({ dates: [], habits: [] })
 const mediaItems = ref([])
 const travelTrips = ref([])
+const assetSnapshots = ref([])
+const subscriptions = ref([])
 const todayReview = ref(null)
 const recentReviews = ref([])
 const trendPoints = ref([])
+const lifeAlmanac = ref(null)
+const reminders = ref([])
 
 // ==================== Pomodoro Timer ====================
 const timer = reactive({
@@ -107,11 +111,11 @@ const goalForm = ref({ title: '', description: '', startDate: '', targetDate: ''
 
 const viewTitles = {
   hub: '今日中枢',
-  work: '主线与工作',
-  mind: '想法与学习',
+  work: '思维与工作',
   health: '健康与运动',
+  finance: '财务与理财',
   life: '生活与热爱',
-  review: '每日复盘',
+  review: '复盘与年鉴',
 }
 
 const todayDateLabel = computed(() => {
@@ -132,6 +136,14 @@ const activeTimerTaskTitle = computed(() => {
 })
 
 const showSidebarTimer = computed(() => timer.running || timer.left < timer.total)
+
+const latestRunwayLabel = computed(() => {
+  if (!assetSnapshots.value.length) return '盘点'
+  const last = assetSnapshots.value[assetSnapshots.value.length - 1]
+  const net = (last.cashAmount || 0) + (last.investmentAmount || 0) - (last.debtAmount || 0)
+  if (!last.monthlyExpense) return `${Math.round(net / 10000)}w`
+  return `${(Math.max(0, net) / last.monthlyExpense).toFixed(0)}月`
+})
 
 // SVG icon helper for NMenu
 function makeIcon(paths) {
@@ -180,11 +192,11 @@ const menuOptions = computed(() => [
   {
     type: 'group',
     key: 'grp-core',
-    label: '生命域',
+    label: '全维度生命域',
     children: [
       {
         key: 'work',
-        label: makeMenuLabel('主线与工作', `${summary.value.milestonePercent}%`),
+        label: makeMenuLabel('思维与工作', `${summary.value.milestonePercent}%`),
         icon: makeIcon([
           ['circle', { cx: 12, cy: 12, r: 9 }],
           ['circle', { cx: 12, cy: 12, r: 4 }],
@@ -192,17 +204,18 @@ const menuOptions = computed(() => [
         ]),
       },
       {
-        key: 'mind',
-        label: makeMenuLabel('想法与学习', summary.value.parkedThoughts, true),
-        icon: makeIcon([
-          ['path', { d: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z' }],
-        ]),
-      },
-      {
         key: 'health',
         label: makeMenuLabel('健康与运动', `${medicalRecords.value.length + workouts.value.length}`),
         icon: makeIcon([
           ['path', { d: 'M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z' }],
+        ]),
+      },
+      {
+        key: 'finance',
+        label: makeMenuLabel('财务与理财', latestRunwayLabel.value),
+        icon: makeIcon([
+          ['rect', { x: 2, y: 5, width: 20, height: 14, rx: 2 }],
+          ['line', { x1: 2, y1: 10, x2: 22, y2: 10 }],
         ]),
       },
       {
@@ -215,7 +228,7 @@ const menuOptions = computed(() => [
       },
       {
         key: 'review',
-        label: makeMenuLabel('每日复盘', '14天'),
+        label: makeMenuLabel('复盘与年鉴', '14天'),
         icon: makeIcon([
           ['path', { d: 'M3 3v18h18' }],
           ['path', { d: 'm7 15 4-4 4 3 5-6' }],
@@ -228,6 +241,9 @@ const menuOptions = computed(() => [
 function switchView(view) {
   if (view === 'pipeline') {
     workInitialTab.value = 'pipeline'
+    activeView.value = 'work'
+  } else if (view === 'mind') {
+    workInitialTab.value = 'mind'
     activeView.value = 'work'
   } else {
     if (view === 'work') {
@@ -251,7 +267,15 @@ function handleSetAccent(next) {
 
 // ==================== Data Fetching ====================
 async function refreshSummary() {
-  summary.value = await api.getSummary()
+  const [s, r] = await Promise.all([api.getSummary(), api.getReminders()])
+  summary.value = s
+  reminders.value = r
+}
+
+async function refreshAlmanac(year) {
+  try {
+    lifeAlmanac.value = await api.getLifeAlmanac(year)
+  } catch {}
 }
 
 async function loadAll() {
@@ -259,6 +283,7 @@ async function loadAll() {
   try {
     const [
       summaryData,
+      reminderData,
       goalData,
       taskData,
       milestoneData,
@@ -272,11 +297,15 @@ async function loadAll() {
       habitData,
       mediaData,
       tripData,
+      snapshotData,
+      subData,
       todayRevData,
       recentRevData,
       trendData,
+      almanacData,
     ] = await Promise.all([
       api.getSummary(),
+      api.getReminders(),
       api.getMainlineGoal(),
       api.listFocusTasks(),
       api.listMilestones(),
@@ -290,12 +319,16 @@ async function loadAll() {
       api.getHabitMatrix(7),
       api.listMediaItems(),
       api.listTravelTrips(),
+      api.listAssetSnapshots(),
+      api.listSubscriptions(),
       api.getReviewByDate(),
       api.listReviews(),
       api.getReviewTrend(14),
+      api.getLifeAlmanac(),
     ])
 
     summary.value = summaryData
+    reminders.value = reminderData
     goal.value = goalData
     tasks.value = taskData
     milestones.value = milestoneData
@@ -309,9 +342,12 @@ async function loadAll() {
     habitMatrix.value = habitData
     mediaItems.value = mediaData
     travelTrips.value = tripData
+    assetSnapshots.value = snapshotData
+    subscriptions.value = subData
     todayReview.value = todayRevData
     recentReviews.value = recentRevData
     trendPoints.value = trendData
+    lifeAlmanac.value = almanacData
 
     if (!timer.taskId && tasks.value.length > 0) {
       const firstTodo = tasks.value.find((t) => t.status === 'TODO')
@@ -821,11 +857,70 @@ async function handleDeleteTrip(id) {
   try {
     await api.deleteTravelTrip(id)
     travelTrips.value = await api.listTravelTrips()
+    await refreshSummary()
+    await refreshAlmanac()
     message.success('已删除旅行记录')
   } catch (err) {
     message.error(err.message)
   }
 }
+
+// ==================== Finance Handlers ====================
+async function handleSaveSnapshot(payload) {
+  try {
+    await api.saveAssetSnapshot(payload)
+    assetSnapshots.value = await api.listAssetSnapshots()
+    await refreshAlmanac()
+    message.success('月度资产快照已保存')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleDeleteSnapshot(id) {
+  try {
+    await api.deleteAssetSnapshot(id)
+    assetSnapshots.value = await api.listAssetSnapshots()
+    await refreshAlmanac()
+    message.success('已删除资产快照')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleCreateSubscription(payload) {
+  try {
+    await api.createSubscription(payload)
+    subscriptions.value = await api.listSubscriptions()
+    await refreshSummary()
+    message.success('已新增固定订阅')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleUpdateSubscription({ id, ...payload }) {
+  try {
+    await api.updateSubscription(id, payload)
+    subscriptions.value = await api.listSubscriptions()
+    await refreshSummary()
+    message.success('固定订阅已更新')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleDeleteSubscription(id) {
+  try {
+    await api.deleteSubscription(id)
+    subscriptions.value = await api.listSubscriptions()
+    await refreshSummary()
+    message.success('已删除固定订阅')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
 
 // ==================== Review Handlers ====================
 async function handleQuickEnergy(level) {
@@ -1127,6 +1222,7 @@ onBeforeUnmount(() => {
               :thoughts="thoughts"
               :habit-matrix="habitMatrix"
               :today-review="todayReview"
+              :reminders="reminders"
               :timer="timer"
               :loading="loading"
               @navigate="switchView"
@@ -1149,24 +1245,15 @@ onBeforeUnmount(() => {
               v-else-if="activeView === 'work'"
               :goal="goal"
               :milestones="milestones"
+              :thoughts="thoughts"
+              :notes="notes"
+              :learning-topics="learningTopics"
               :jobs="jobs"
               :initial-tab="workInitialTab"
               @open-goal-modal="openGoalModal"
               @add-step="handleAddStep"
               @toggle-step="handleToggleStep"
               @push-step-today="handlePushStepToday"
-              @create-job="handleCreateJob"
-              @update-job="handleUpdateJob"
-              @update-job-stage="handleUpdateJobStage"
-              @push-job-today="handlePushJobToday"
-              @delete-job="handleDeleteJob"
-            />
-
-            <MindView
-              v-else-if="activeView === 'mind'"
-              :thoughts="thoughts"
-              :notes="notes"
-              :learning-topics="learningTopics"
               @create-thought="handleCreateThought"
               @evaluate-thought="handleEvaluateThought"
               @incubate-milestone="handleIncubateMilestone"
@@ -1180,6 +1267,11 @@ onBeforeUnmount(() => {
               @create-learning="handleCreateLearning"
               @update-learning="handleUpdateLearning"
               @delete-learning="handleDeleteLearning"
+              @create-job="handleCreateJob"
+              @update-job="handleUpdateJob"
+              @update-job-stage="handleUpdateJobStage"
+              @push-job-today="handlePushJobToday"
+              @delete-job="handleDeleteJob"
             />
 
             <HealthView
@@ -1193,6 +1285,17 @@ onBeforeUnmount(() => {
               @delete-medical="handleDeleteMedical"
               @create-workout="handleCreateWorkout"
               @delete-workout="handleDeleteWorkout"
+            />
+
+            <FinanceView
+              v-else-if="activeView === 'finance'"
+              :snapshots="assetSnapshots"
+              :subscriptions="subscriptions"
+              @save-snapshot="handleSaveSnapshot"
+              @delete-snapshot="handleDeleteSnapshot"
+              @create-subscription="handleCreateSubscription"
+              @update-subscription="handleUpdateSubscription"
+              @delete-subscription="handleDeleteSubscription"
             />
 
             <LifeView
@@ -1217,7 +1320,9 @@ onBeforeUnmount(() => {
               :recent-reviews="recentReviews"
               :trend-points="trendPoints"
               :today-tasks="tasks"
+              :almanac="lifeAlmanac"
               @save-review="handleSaveReview"
+              @change-almanac-year="refreshAlmanac"
             />
           </main>
         </NLayoutContent>
@@ -1285,12 +1390,12 @@ onBeforeUnmount(() => {
           <div class="grid-2" style="gap: 10px; padding-top: 8px">
             <button
               v-for="item in [
-                { k: 'hub', t: '今日中枢', d: '主线聚焦与停车场' },
-                { k: 'work', t: '主线与工作', d: '阶段里程碑与求职看板' },
-                { k: 'mind', t: '想法与学习', d: '孵化漏斗、知识卡与学习主题' },
+                { k: 'hub', t: '今日中枢', d: '主线聚焦、提醒条与停车场' },
+                { k: 'work', t: '思维与工作', d: '里程碑、想法孵化、学习与求职' },
                 { k: 'health', t: '健康与运动', d: '健康卡、就医档案与运动记录' },
+                { k: 'finance', t: '财务与理财', d: '净资产曲线、自由跑道与订阅' },
                 { k: 'life', t: '生活与热爱', d: '习惯矩阵、书影音馆与旅行足迹' },
-                { k: 'review', t: '每日复盘', d: '14 天精力与推进趋势' },
+                { k: 'review', t: '复盘与年鉴', d: '14天趋势、年度年鉴与备份导出' },
               ]"
               :key="item.k"
               type="button"

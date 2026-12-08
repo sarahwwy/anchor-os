@@ -1,11 +1,15 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import { NButton, NCard, NCheckbox, NEmpty, NInput, NProgress, NTab, NTabs, NTag } from 'naive-ui'
+import MindView from './MindView.vue'
 import PipelineView from './PipelineView.vue'
 
 const props = defineProps({
   goal: { type: Object, required: true },
   milestones: { type: Array, required: true },
+  thoughts: { type: Array, default: () => [] },
+  notes: { type: Array, default: () => [] },
+  learningTopics: { type: Array, default: () => [] },
   jobs: { type: Array, default: () => [] },
   initialTab: { type: String, default: 'milestones' },
 })
@@ -15,6 +19,19 @@ const emit = defineEmits([
   'add-step',
   'toggle-step',
   'push-step-today',
+  'create-thought',
+  'evaluate-thought',
+  'incubate-milestone',
+  'promote-thought',
+  'convert-thought-note',
+  'update-thought-status',
+  'delete-thought',
+  'create-note',
+  'update-note',
+  'delete-note',
+  'create-learning',
+  'update-learning',
+  'delete-learning',
   'create-job',
   'update-job',
   'update-job-stage',
@@ -43,6 +60,8 @@ const totalStats = computed(() => {
   }
   return { total, done, pct: total === 0 ? 0 : Math.round((done / total) * 100) }
 })
+
+const parkedCount = computed(() => props.thoughts.filter((t) => t.status === 'PARKED').length)
 
 function milestonePercent(m) {
   const steps = m.steps || []
@@ -87,16 +106,17 @@ function submitStep(milestoneId) {
       </div>
     </section>
 
-    <!-- 域内标签页：阶段里程碑 / 求职投递看板 -->
+    <!-- 思维与工作 3 大标签：阶段里程碑 / 想法与学习 / 求职投递看板 -->
     <div class="flex-between">
-      <NTabs v-model:value="activeTab" type="segment" size="small" style="width: 340px; max-width: 100%">
+      <NTabs v-model:value="activeTab" type="segment" size="small" style="width: 480px; max-width: 100%">
         <NTab name="milestones">阶段里程碑 ({{ milestones.length }})</NTab>
+        <NTab name="mind">想法与学习 ({{ parkedCount }})</NTab>
         <NTab name="pipeline">求职投递看板 ({{ jobs.length }})</NTab>
       </NTabs>
     </div>
 
+    <!-- Tab 1: 阶段里程碑 -->
     <template v-if="activeTab === 'milestones'">
-      <!-- 阶段里程碑卡片网格 -->
       <NCard v-if="milestones.length === 0">
         <NEmpty description="暂无里程碑拆解数据" />
       </NCard>
@@ -176,6 +196,28 @@ function submitStep(milestoneId) {
       </div>
     </template>
 
+    <!-- Tab 2: 想法孵化、知识沉淀与学习主题 -->
+    <MindView
+      v-else-if="activeTab === 'mind'"
+      :thoughts="thoughts"
+      :notes="notes"
+      :learning-topics="learningTopics"
+      @create-thought="(p) => emit('create-thought', p)"
+      @evaluate-thought="(p) => emit('evaluate-thought', p)"
+      @incubate-milestone="(id) => emit('incubate-milestone', id)"
+      @promote-thought="(id) => emit('promote-thought', id)"
+      @convert-thought-note="(id) => emit('convert-thought-note', id)"
+      @update-thought-status="(p) => emit('update-thought-status', p)"
+      @delete-thought="(id) => emit('delete-thought', id)"
+      @create-note="(p) => emit('create-note', p)"
+      @update-note="(p) => emit('update-note', p)"
+      @delete-note="(id) => emit('delete-note', id)"
+      @create-learning="(p) => emit('create-learning', p)"
+      @update-learning="(p) => emit('update-learning', p)"
+      @delete-learning="(id) => emit('delete-learning', id)"
+    />
+
+    <!-- Tab 3: 求职投递看板 -->
     <PipelineView
       v-else
       :jobs="jobs"
@@ -187,4 +229,3 @@ function submitStep(milestoneId) {
     />
   </div>
 </template>
-

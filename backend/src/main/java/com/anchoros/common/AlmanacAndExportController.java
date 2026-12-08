@@ -1,0 +1,324 @@
+package com.anchoros.common;
+
+import com.anchoros.finance.AssetSnapshot;
+import com.anchoros.finance.AssetSnapshotMapper;
+import com.anchoros.finance.RecurringSubscription;
+import com.anchoros.finance.RecurringSubscriptionMapper;
+import com.anchoros.health.HealthProfileMapper;
+import com.anchoros.health.MedicalRecord;
+import com.anchoros.health.MedicalRecordMapper;
+import com.anchoros.health.WorkoutLog;
+import com.anchoros.health.WorkoutLogMapper;
+import com.anchoros.inbox.*;
+import com.anchoros.life.*;
+import com.anchoros.mainline.*;
+import com.anchoros.pipeline.JobApplicationMapper;
+import com.anchoros.review.DailyReview;
+import com.anchoros.review.DailyReviewMapper;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.*;
+
+/**
+ * 跨领域聚合控制器：
+ * 1) 跨领域年度人生年鉴 GET /api/reviews/almanac
+ * 2) 今日中枢跨模块近期提醒 GET /api/summary/reminders
+ * 3) 全量个人数据一键 JSON 备份 GET /api/export/backup
+ */
+@RestController
+public class AlmanacAndExportController {
+
+    private final MainlineGoalMapper goalMapper;
+    private final FocusTaskMapper taskMapper;
+    private final MilestoneMapper milestoneMapper;
+    private final MilestoneStepMapper stepMapper;
+    private final ThoughtMapper thoughtMapper;
+    private final KnowledgeNoteMapper noteMapper;
+    private final LearningTopicMapper learningMapper;
+    private final JobApplicationMapper jobMapper;
+    private final HealthProfileMapper healthProfileMapper;
+    private final MedicalRecordMapper medicalMapper;
+    private final WorkoutLogMapper workoutMapper;
+    private final HabitMapper habitMapper;
+    private final HabitCheckinMapper checkinMapper;
+    private final MediaItemMapper mediaMapper;
+    private final TravelTripMapper tripMapper;
+    private final AssetSnapshotMapper snapshotMapper;
+    private final RecurringSubscriptionMapper subscriptionMapper;
+    private final DailyReviewMapper reviewMapper;
+
+    public AlmanacAndExportController(
+            MainlineGoalMapper goalMapper,
+            FocusTaskMapper taskMapper,
+            MilestoneMapper milestoneMapper,
+            MilestoneStepMapper stepMapper,
+            ThoughtMapper thoughtMapper,
+            KnowledgeNoteMapper noteMapper,
+            LearningTopicMapper learningMapper,
+            JobApplicationMapper jobMapper,
+            HealthProfileMapper healthProfileMapper,
+            MedicalRecordMapper medicalMapper,
+            WorkoutLogMapper workoutMapper,
+            HabitMapper habitMapper,
+            HabitCheckinMapper checkinMapper,
+            MediaItemMapper mediaMapper,
+            TravelTripMapper tripMapper,
+            AssetSnapshotMapper snapshotMapper,
+            RecurringSubscriptionMapper subscriptionMapper,
+            DailyReviewMapper reviewMapper
+    ) {
+        this.goalMapper = goalMapper;
+        this.taskMapper = taskMapper;
+        this.milestoneMapper = milestoneMapper;
+        this.stepMapper = stepMapper;
+        this.thoughtMapper = thoughtMapper;
+        this.noteMapper = noteMapper;
+        this.learningMapper = learningMapper;
+        this.jobMapper = jobMapper;
+        this.healthProfileMapper = healthProfileMapper;
+        this.medicalMapper = medicalMapper;
+        this.workoutMapper = workoutMapper;
+        this.habitMapper = habitMapper;
+        this.checkinMapper = checkinMapper;
+        this.mediaMapper = mediaMapper;
+        this.tripMapper = tripMapper;
+        this.snapshotMapper = snapshotMapper;
+        this.subscriptionMapper = subscriptionMapper;
+        this.reviewMapper = reviewMapper;
+    }
+
+    public record ReminderItem(
+            String type,
+            String domain,
+            String title,
+            LocalDate date,
+            long daysLeft,
+            String tag
+    ) {}
+
+    public record LifeAlmanac(
+            int year,
+            long completedTasks,
+            long reviewDays,
+            Double avgEnergy,
+            long workoutsCount,
+            int workoutMinutes,
+            long medicalVisitsCount,
+            long finishedBooks,
+            long finishedMovies,
+            long finishedOtherMedia,
+            long completedTrips,
+            long plannedTrips,
+            long learningTopicsCount,
+            long knowledgeNotesCount,
+            long incubatedIdeasCount,
+            Double latestNetWorth,
+            Double runwayMonths,
+            List<String> highlights
+    ) {}
+
+    @GetMapping("/api/reviews/almanac")
+    public ApiResponse<LifeAlmanac> getAlmanac(@RequestParam(required = false) Integer year) {
+        int targetYear = year != null ? year : LocalDate.now().getYear();
+        LocalDate start = LocalDate.of(targetYear, 1, 1);
+        LocalDate end = LocalDate.of(targetYear, 12, 31);
+
+        long completedTasks = taskMapper.selectCount(
+                new LambdaQueryWrapper<FocusTask>()
+                        .eq(FocusTask::getStatus, TaskStatus.DONE)
+                        .ge(FocusTask::getFocusDate, start)
+                        .le(FocusTask::getFocusDate, end)
+        );
+
+        List<DailyReview> reviews = reviewMapper.selectList(
+                new LambdaQueryWrapper<DailyReview>()
+                        .ge(DailyReview::getReviewDate, start)
+                        .le(DailyReview::getReviewDate, end)
+                        .orderByDesc(DailyReview::getReviewDate)
+        );
+        Double avgEnergy = reviews.isEmpty()
+                ? null
+                : Math.round(reviews.stream().mapToInt(DailyReview::getEnergyLevel).average().orElse(0.0) * 10.0) / 10.0;
+
+        List<WorkoutLog> workouts = workoutMapper.selectList(
+                new LambdaQueryWrapper<WorkoutLog>()
+                        .ge(WorkoutLog::getWorkoutDate, start)
+                        .le(WorkoutLog::getWorkoutDate, end)
+        );
+        int workoutMinutes = workouts.stream().mapToInt(WorkoutLog::getDurationMinutes).sum();
+
+        long medicalVisits = medicalMapper.selectCount(
+                new LambdaQueryWrapper<MedicalRecord>()
+                        .ge(MedicalRecord::getVisitDate, start)
+                        .le(MedicalRecord::getVisitDate, end)
+        );
+
+        List<MediaItem> doneMedia = mediaMapper.selectList(
+                new LambdaQueryWrapper<MediaItem>().eq(MediaItem::getStatus, "DONE")
+        );
+        long finishedBooks = doneMedia.stream().filter(m -> "BOOK".equals(m.getMediaType())).count();
+        long finishedMovies = doneMedia.stream().filter(m -> "MOVIE".equals(m.getMediaType())).count();
+        long finishedOther = doneMedia.size() - finishedBooks - finishedMovies;
+
+        List<TravelTrip> allTrips = tripMapper.selectList(null);
+        long completedTrips = allTrips.stream().filter(t -> "DONE".equals(t.getStatus())).count();
+        long plannedTrips = allTrips.stream().filter(t -> "PLANNED".equals(t.getStatus())).count();
+
+        long learningTopics = learningMapper.selectCount(null);
+        long knowledgeNotes = noteMapper.selectCount(null);
+        long incubatedIdeas = thoughtMapper.selectCount(
+                new LambdaQueryWrapper<Thought>()
+                        .in(Thought::getDecisionOutcome, List.of("DO_NOW", "INCUBATING"))
+        );
+
+        List<AssetSnapshot> snapshots = snapshotMapper.selectList(
+                new LambdaQueryWrapper<AssetSnapshot>().orderByDesc(AssetSnapshot::getSnapshotMonth)
+        );
+        Double latestNetWorth = null;
+        Double runwayMonths = null;
+        if (!snapshots.isEmpty()) {
+            AssetSnapshot latest = snapshots.get(0);
+            latestNetWorth = latest.getNetWorth();
+            if (latest.getMonthlyExpense() > 0) {
+                runwayMonths = Math.round((Math.max(0, latest.getCashAmount() + latest.getInvestmentAmount() - latest.getDebtAmount()) / latest.getMonthlyExpense()) * 10.0) / 10.0;
+            }
+        }
+
+        List<String> highlights = new ArrayList<>();
+        allTrips.stream()
+                .filter(t -> "DONE".equals(t.getStatus()))
+                .limit(2)
+                .forEach(t -> highlights.add("旅行足迹：" + t.getDestination()));
+        doneMedia.stream()
+                .filter(m -> m.getRating() != null && m.getRating() >= 5)
+                .limit(2)
+                .forEach(m -> highlights.add("五星推荐：《" + m.getTitle() + "》"));
+        reviews.stream()
+                .filter(r -> r.getEnergyLevel() >= 4 && r.getProgressNote() != null && !r.getProgressNote().isBlank())
+                .limit(2)
+                .forEach(r -> highlights.add(r.getReviewDate() + " 高光：" + r.getProgressNote()));
+
+        return ApiResponse.ok(new LifeAlmanac(
+                targetYear,
+                completedTasks,
+                reviews.size(),
+                avgEnergy,
+                workouts.size(),
+                workoutMinutes,
+                medicalVisits,
+                finishedBooks,
+                finishedMovies,
+                finishedOther,
+                completedTrips,
+                plannedTrips,
+                learningTopics,
+                knowledgeNotes,
+                incubatedIdeas,
+                latestNetWorth,
+                runwayMonths,
+                highlights
+        ));
+    }
+
+    @GetMapping("/api/summary/reminders")
+    public ApiResponse<List<ReminderItem>> getReminders() {
+        LocalDate today = LocalDate.now();
+        LocalDate horizon = today.plusDays(60);
+        List<ReminderItem> list = new ArrayList<>();
+
+        // 1. 医疗复查提醒
+        List<MedicalRecord> medicals = medicalMapper.selectList(
+                new LambdaQueryWrapper<MedicalRecord>()
+                        .isNotNull(MedicalRecord::getFollowUpDate)
+                        .ge(MedicalRecord::getFollowUpDate, today.minusDays(7))
+                        .le(MedicalRecord::getFollowUpDate, horizon)
+        );
+        for (MedicalRecord m : medicals) {
+            long days = ChronoUnit.DAYS.between(today, m.getFollowUpDate());
+            list.add(new ReminderItem("MEDICAL", "health", "复查提醒：" + m.getHospital() + (m.getDepartment() != null ? " · " + m.getDepartment() : ""), m.getFollowUpDate(), days, "健康复查"));
+        }
+
+        // 2. 想法冷静期到期决策
+        List<Thought> coolingThoughts = thoughtMapper.selectList(
+                new LambdaQueryWrapper<Thought>()
+                        .eq(Thought::getStatus, ThoughtStatus.PARKED)
+                        .isNotNull(Thought::getCoolingUntil)
+                        .le(Thought::getCoolingUntil, today.plusDays(14))
+        );
+        for (Thought t : coolingThoughts) {
+            long days = ChronoUnit.DAYS.between(today, t.getCoolingUntil());
+            String snippet = t.getContent().length() > 24 ? t.getContent().substring(0, 24) + "..." : t.getContent();
+            list.add(new ReminderItem("COOLING", "work", "冷静期复议：" + snippet, t.getCoolingUntil(), days, "想法决策"));
+        }
+
+        // 3. 即将出发的旅行计划
+        List<TravelTrip> trips = tripMapper.selectList(
+                new LambdaQueryWrapper<TravelTrip>()
+                        .eq(TravelTrip::getStatus, "PLANNED")
+                        .isNotNull(TravelTrip::getStartDate)
+                        .ge(TravelTrip::getStartDate, today)
+                        .le(TravelTrip::getStartDate, horizon)
+        );
+        for (TravelTrip t : trips) {
+            long days = ChronoUnit.DAYS.between(today, t.getStartDate());
+            list.add(new ReminderItem("TRAVEL", "life", "即将出发：" + t.getDestination(), t.getStartDate(), days, "旅行计划"));
+        }
+
+        // 4. 固定订阅续费提醒
+        List<RecurringSubscription> subs = subscriptionMapper.selectList(
+                new LambdaQueryWrapper<RecurringSubscription>()
+                        .eq(RecurringSubscription::isActive, true)
+                        .isNotNull(RecurringSubscription::getNextBillingDate)
+                        .ge(RecurringSubscription::getNextBillingDate, today.minusDays(3))
+                        .le(RecurringSubscription::getNextBillingDate, today.plusDays(30))
+        );
+        for (RecurringSubscription s : subs) {
+            long days = ChronoUnit.DAYS.between(today, s.getNextBillingDate());
+            list.add(new ReminderItem("SUBSCRIPTION", "finance", "订阅续费：" + s.getName() + " (¥" + s.getAmount() + ")", s.getNextBillingDate(), days, "财务订阅"));
+        }
+
+        list.sort(Comparator.comparingLong(ReminderItem::daysLeft));
+        return ApiResponse.ok(list);
+    }
+
+    @GetMapping("/api/export/backup")
+    public ResponseEntity<Map<String, Object>> exportBackup() {
+        Map<String, Object> backup = new LinkedHashMap<>();
+        backup.put("app", "AnchorOS Personal Life OS");
+        backup.put("version", "V2.4");
+        backup.put("exportedAt", Instant.now().toString());
+        backup.put("mainlineGoals", goalMapper.selectList(null));
+        backup.put("focusTasks", taskMapper.selectList(null));
+        backup.put("milestones", milestoneMapper.selectList(null));
+        backup.put("milestoneSteps", stepMapper.selectList(null));
+        backup.put("thoughts", thoughtMapper.selectList(null));
+        backup.put("knowledgeNotes", noteMapper.selectList(null));
+        backup.put("learningTopics", learningMapper.selectList(null));
+        backup.put("jobApplications", jobMapper.selectList(null));
+        backup.put("healthProfiles", healthProfileMapper.selectList(null));
+        backup.put("medicalRecords", medicalMapper.selectList(null));
+        backup.put("workoutLogs", workoutMapper.selectList(null));
+        backup.put("habits", habitMapper.selectList(null));
+        backup.put("habitCheckins", checkinMapper.selectList(null));
+        backup.put("mediaItems", mediaMapper.selectList(null));
+        backup.put("travelTrips", tripMapper.selectList(null));
+        backup.put("assetSnapshots", snapshotMapper.selectList(null));
+        backup.put("recurringSubscriptions", subscriptionMapper.selectList(null));
+        backup.put("dailyReviews", reviewMapper.selectList(null));
+
+        String filename = "anchor-os-backup-" + LocalDate.now() + ".json";
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(backup);
+    }
+}
