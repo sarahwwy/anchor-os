@@ -37,6 +37,11 @@ public class ReviewController {
         return ApiResponse.ok(reviewService.listRecent());
     }
 
+    @GetMapping("/trend")
+    public ApiResponse<List<ReviewService.TrendPoint>> getTrend(@RequestParam(defaultValue = "14") int days) {
+        return ApiResponse.ok(reviewService.getTrend(days));
+    }
+
     @GetMapping("/by-date")
     public ApiResponse<DailyReview> getByDate(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date

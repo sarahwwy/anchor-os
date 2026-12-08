@@ -31,6 +31,18 @@ public class FocusTask {
     /** 若由思维倾倒箱一键提拔而来，记录来源 Thought ID */
     private Long sourceThoughtId;
 
+    /** 来源标签（例如：今日规划 / 里程碑 M1 / 思维停车场 / 求职看板） */
+    @Column(length = 60)
+    private String originLabel = "今日规划";
+
+    /** 预估番茄数 */
+    @Column(nullable = false)
+    private int estimatedPomodoros = 1;
+
+    /** 已完成番茄数 */
+    @Column(nullable = false)
+    private int completedPomodoros = 0;
+
     private Instant completedAt;
 
     @Column(nullable = false, updatable = false)
@@ -44,6 +56,12 @@ public class FocusTask {
         }
         if (this.status == null) {
             this.status = TaskStatus.TODO;
+        }
+        if (this.originLabel == null || this.originLabel.isBlank()) {
+            this.originLabel = this.sourceThoughtId != null ? "停车场" : "今日规划";
+        }
+        if (this.estimatedPomodoros < 1) {
+            this.estimatedPomodoros = 1;
         }
     }
 
@@ -93,6 +111,30 @@ public class FocusTask {
 
     public void setSourceThoughtId(Long sourceThoughtId) {
         this.sourceThoughtId = sourceThoughtId;
+    }
+
+    public String getOriginLabel() {
+        return originLabel;
+    }
+
+    public void setOriginLabel(String originLabel) {
+        this.originLabel = originLabel;
+    }
+
+    public int getEstimatedPomodoros() {
+        return estimatedPomodoros;
+    }
+
+    public void setEstimatedPomodoros(int estimatedPomodoros) {
+        this.estimatedPomodoros = estimatedPomodoros;
+    }
+
+    public int getCompletedPomodoros() {
+        return completedPomodoros;
+    }
+
+    public void setCompletedPomodoros(int completedPomodoros) {
+        this.completedPomodoros = completedPomodoros;
     }
 
     public Instant getCompletedAt() {

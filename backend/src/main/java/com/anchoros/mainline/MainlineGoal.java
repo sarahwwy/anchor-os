@@ -24,6 +24,9 @@ public class MainlineGoal {
     @Column(nullable = false)
     private LocalDate startDate;
 
+    /** 阶段检查点日期（可选） */
+    private LocalDate targetDate;
+
     @Column(nullable = false)
     private boolean active = true;
 
@@ -78,6 +81,14 @@ public class MainlineGoal {
 
     public void setStartDate(LocalDate startDate) {
         this.startDate = startDate;
+    }
+
+    public LocalDate getTargetDate() {
+        return targetDate;
+    }
+
+    public void setTargetDate(LocalDate targetDate) {
+        this.targetDate = targetDate;
     }
 
     public boolean isActive() {

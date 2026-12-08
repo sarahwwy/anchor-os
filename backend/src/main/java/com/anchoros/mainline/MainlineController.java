@@ -26,7 +26,8 @@ public class MainlineController {
             String title,
             @Size(max = 500, message = "主线说明不能超过 500 字")
             String description,
-            LocalDate startDate
+            LocalDate startDate,
+            LocalDate targetDate
     ) {}
 
     public record CreateTaskRequest(
@@ -35,7 +36,10 @@ public class MainlineController {
             String title,
             @Size(max = 500, message = "备注不能超过 500 字")
             String notes,
-            LocalDate focusDate
+            LocalDate focusDate,
+            @Size(max = 60)
+            String originLabel,
+            Integer estimatedPomodoros
     ) {}
 
     public record UpdateTaskRequest(
@@ -46,6 +50,12 @@ public class MainlineController {
             String notes
     ) {}
 
+    public record CreateStepRequest(
+            @NotBlank(message = "步骤内容不能为空")
+            @Size(max = 220, message = "步骤内容不能超过 220 字")
+            String text
+    ) {}
+
     @GetMapping("/goal")
     public ApiResponse<MainlineGoal> getGoal() {
         return ApiResponse.ok(mainlineService.getOrCreateActiveGoal());
@@ -54,7 +64,7 @@ public class MainlineController {
     @PutMapping("/goal")
     public ApiResponse<MainlineGoal> updateGoal(@Valid @RequestBody UpdateGoalRequest request) {
         return ApiResponse.ok(mainlineService.updateActiveGoal(
-                request.title(), request.description(), request.startDate()
+                request.title(), request.description(), request.startDate(), request.targetDate()
         ));
     }
 
@@ -68,7 +78,12 @@ public class MainlineController {
     @PostMapping("/tasks")
     public ApiResponse<FocusTask> createTask(@Valid @RequestBody CreateTaskRequest request) {
         return ApiResponse.ok(mainlineService.createTask(
-                request.title(), request.notes(), request.focusDate(), null
+                request.title(),
+                request.notes(),
+                request.focusDate(),
+                null,
+                request.originLabel(),
+                request.estimatedPomodoros()
         ));
     }
 
@@ -82,9 +97,39 @@ public class MainlineController {
         return ApiResponse.ok(mainlineService.toggleTask(id));
     }
 
+    @PatchMapping("/tasks/{id}/pomodoro")
+    public ApiResponse<FocusTask> completePomodoro(@PathVariable Long id) {
+        return ApiResponse.ok(mainlineService.incrementPomodoro(id));
+    }
+
     @DeleteMapping("/tasks/{id}")
     public ApiResponse<Void> deleteTask(@PathVariable Long id) {
         mainlineService.deleteTask(id);
         return ApiResponse.ok();
+    }
+
+    // ==================== 里程碑接口 ====================
+
+    @GetMapping("/milestones")
+    public ApiResponse<List<MainlineService.MilestoneView>> listMilestones() {
+        return ApiResponse.ok(mainlineService.listMilestones());
+    }
+
+    @PostMapping("/milestones/{milestoneId}/steps")
+    public ApiResponse<MilestoneStep> addStep(
+            @PathVariable Long milestoneId,
+            @Valid @RequestBody CreateStepRequest request
+    ) {
+        return ApiResponse.ok(mainlineService.addStep(milestoneId, request.text()));
+    }
+
+    @PatchMapping("/milestones/steps/{stepId}/toggle")
+    public ApiResponse<MilestoneStep> toggleStep(@PathVariable Long stepId) {
+        return ApiResponse.ok(mainlineService.toggleStep(stepId));
+    }
+
+    @PostMapping("/milestones/steps/{stepId}/push-today")
+    public ApiResponse<FocusTask> pushStepToToday(@PathVariable Long stepId) {
+        return ApiResponse.ok(mainlineService.pushStepToToday(stepId));
     }
 }

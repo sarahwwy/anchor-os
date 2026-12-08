@@ -15,7 +15,7 @@
     <artifactId>anchor-os-backend</artifactId>
     <version>0.1.0</version>
     <name>AnchorOS Backend</name>
-    <description>AnchorOS 个人管理平台后端（V1：主线锁定、思维倾倒箱、每日极简复盘）</description>
+    <description>AnchorOS 个人管理平台后端（V2：主线与里程碑、想法与知识卡片、求职看板、生活节律、每日复盘）</description>
 
     <properties>
         <java.version>21</java.version>

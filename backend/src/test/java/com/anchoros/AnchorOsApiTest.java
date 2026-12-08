@@ -1,5 +1,7 @@
 package com.anchoros;
 
+import com.anchoros.mainline.MainlineService;
+import com.anchoros.mainline.Milestone;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -31,20 +33,25 @@ class AnchorOsApiTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private MainlineService mainlineService;
+
     @Test
     void fullWorkflow_mainlineInboxPromoteAndReview() throws Exception {
-        // 1. 更新核心主线
+        // 1. 更新核心主线（含目标节点）
         mockMvc.perform(put("/api/mainline/goal")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
                                   "title": "主线：拿下 Java 后端 Offer",
-                                  "description": "每天聚焦 1-3 件小事"
+                                  "description": "每天聚焦 1-3 件小事",
+                                  "targetDate": "2026-12-31"
                                 }
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
-                .andExpect(jsonPath("$.data.title").value("主线：拿下 Java 后端 Offer"));
+                .andExpect(jsonPath("$.data.title").value("主线：拿下 Java 后端 Offer"))
+                .andExpect(jsonPath("$.data.targetDate").value("2026-12-31"));
 
         // 2. 在思维倾倒箱记一条想法
         MvcResult thoughtResult = mockMvc.perform(post("/api/inbox/thoughts")
@@ -73,12 +80,16 @@ class AnchorOsApiTest {
         long taskId = objectMapper.readTree(promoteResult.getResponse().getContentAsString())
                 .path("data").path("task").path("id").asLong();
 
-        // 4. 勾选完成该主线任务
+        // 4. 完成 1 个番茄并勾选完成该主线任务
+        mockMvc.perform(patch("/api/mainline/tasks/" + taskId + "/pomodoro"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.completedPomodoros").value(1));
+
         mockMvc.perform(patch("/api/mainline/tasks/" + taskId + "/toggle"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("DONE"));
 
-        // 5. 保存今日极简复盘
+        // 5. 保存今日极简复盘并查询 14 天趋势
         mockMvc.perform(put("/api/reviews")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -91,10 +102,104 @@ class AnchorOsApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.energyLevel").value(4));
 
+        mockMvc.perform(get("/api/reviews/trend?days=14"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(14));
+
         // 6. 验证概览统计
         mockMvc.perform(get("/api/summary"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.todayDoneTasks").value(1))
                 .andExpect(jsonPath("$.data.totalReviews").value(1));
+    }
+
+    @Test
+    void v2Domains_milestonesNotesPipelineAndLifeHabits() throws Exception {
+        // 1. 里程碑步骤添加、切换与推入今日聚焦
+        Milestone m = mainlineService.createMilestone("M1", "简历量化", "本周", 0);
+        MvcResult stepRes = mockMvc.perform(post("/api/mainline/milestones/" + m.getId() + "/steps")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\": \"重写订单链路核心项目\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.done").value(false))
+                .andReturn();
+        long stepId = objectMapper.readTree(stepRes.getResponse().getContentAsString())
+                .path("data").path("id").asLong();
+
+        mockMvc.perform(patch("/api/mainline/milestones/steps/" + stepId + "/toggle"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.done").value(true));
+
+        mockMvc.perform(post("/api/mainline/milestones/steps/" + stepId + "/push-today"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.originLabel").value("里程碑 M1"));
+
+        // 2. 想法一键转知识卡片 + 编辑卡片
+        MvcResult thRes = mockMvc.perform(post("/api/inbox/thoughts")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\": \"Cache Aside 与 Binlog 异步删缓存口述框架\", \"category\": \"IDEA\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        long thId = objectMapper.readTree(thRes.getResponse().getContentAsString())
+                .path("data").path("id").asLong();
+
+        MvcResult noteRes = mockMvc.perform(post("/api/inbox/thoughts/" + thId + "/to-note"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.thought.status").value("NOTED"))
+                .andExpect(jsonPath("$.data.note.title").isNotEmpty())
+                .andReturn();
+        long noteId = objectMapper.readTree(noteRes.getResponse().getContentAsString())
+                .path("data").path("note").path("id").asLong();
+
+        mockMvc.perform(put("/api/inbox/notes/" + noteId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\": \"缓存一致性口述\", \"tag\": \"Java 面试\", \"content\": \"先写库再删缓存\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.title").value("缓存一致性口述"));
+
+        // 3. 求职看板新建、流转阶段并推入今日任务
+        MvcResult jobRes = mockMvc.perform(post("/api/pipeline/jobs")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "company": "美团 · 核心本地商业",
+                                  "role": "高级 Java 后端开发",
+                                  "matchScore": 92,
+                                  "salary": "35-45k",
+                                  "nextStep": "准备二面系统设计"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.stage").value("APPLIED"))
+                .andReturn();
+        long jobId = objectMapper.readTree(jobRes.getResponse().getContentAsString())
+                .path("data").path("id").asLong();
+
+        mockMvc.perform(patch("/api/pipeline/jobs/" + jobId + "/stage")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"stage\": \"INTERVIEW\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.stage").value("INTERVIEW"));
+
+        mockMvc.perform(post("/api/pipeline/jobs/" + jobId + "/push-today"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.originLabel").value("求职看板"));
+
+        // 4. 生活节律习惯新增与打卡切换
+        MvcResult habitRes = mockMvc.perform(post("/api/life/habits")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\": \"23:30 前入睡\", \"tag\": \"作息\", \"checkToday\": true}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        long habitId = objectMapper.readTree(habitRes.getResponse().getContentAsString())
+                .path("data").path("id").asLong();
+
+        mockMvc.perform(get("/api/life/habits?days=7"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.dates.length()").value(7));
+
+        mockMvc.perform(post("/api/life/habits/" + habitId + "/toggle"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.checked").value(false));
     }
 }

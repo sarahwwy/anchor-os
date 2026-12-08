@@ -1,5 +1,5 @@
 /**
- * AnchorOS 前端统一 API 请求封装。
+ * AnchorOS V2 前端统一 API 请求封装。
  * 开发模式通过 Vite 代理转发到 Spring Boot (http://localhost:8080)。
  */
 
@@ -56,13 +56,39 @@ export const api = {
       method: 'PATCH',
     })
   },
+  completeTaskPomodoro(id) {
+    return request(`/api/mainline/tasks/${id}/pomodoro`, {
+      method: 'PATCH',
+    })
+  },
   deleteFocusTask(id) {
     return request(`/api/mainline/tasks/${id}`, {
       method: 'DELETE',
     })
   },
 
-  // 思维倾倒箱
+  // 阶段里程碑
+  listMilestones() {
+    return request('/api/mainline/milestones')
+  },
+  addMilestoneStep(milestoneId, text) {
+    return request(`/api/mainline/milestones/${milestoneId}/steps`, {
+      method: 'POST',
+      body: JSON.stringify({ text }),
+    })
+  },
+  toggleMilestoneStep(stepId) {
+    return request(`/api/mainline/milestones/steps/${stepId}/toggle`, {
+      method: 'PATCH',
+    })
+  },
+  pushMilestoneStepToToday(stepId) {
+    return request(`/api/mainline/milestones/steps/${stepId}/push-today`, {
+      method: 'POST',
+    })
+  },
+
+  // 思维域：想法停车场 & 知识沉淀卡
   listThoughts({ status, category } = {}) {
     const params = new URLSearchParams()
     if (status) params.set('status', status)
@@ -87,15 +113,98 @@ export const api = {
       method: 'POST',
     })
   },
+  convertThoughtToNote(id) {
+    return request(`/api/inbox/thoughts/${id}/to-note`, {
+      method: 'POST',
+    })
+  },
   deleteThought(id) {
     return request(`/api/inbox/thoughts/${id}`, {
       method: 'DELETE',
     })
   },
+  listNotes() {
+    return request('/api/inbox/notes')
+  },
+  createNote(data) {
+    return request('/api/inbox/notes', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+  updateNote(id, data) {
+    return request(`/api/inbox/notes/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    })
+  },
+  deleteNote(id) {
+    return request(`/api/inbox/notes/${id}`, {
+      method: 'DELETE',
+    })
+  },
 
-  // 每日复盘
+  // 阶段主线插件：求职投递看板
+  listJobs() {
+    return request('/api/pipeline/jobs')
+  },
+  createJob(data) {
+    return request('/api/pipeline/jobs', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+  updateJob(id, data) {
+    return request(`/api/pipeline/jobs/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    })
+  },
+  updateJobStage(id, stage) {
+    return request(`/api/pipeline/jobs/${id}/stage`, {
+      method: 'PATCH',
+      body: JSON.stringify({ stage }),
+    })
+  },
+  pushJobNextStepToToday(id) {
+    return request(`/api/pipeline/jobs/${id}/push-today`, {
+      method: 'POST',
+    })
+  },
+  deleteJob(id) {
+    return request(`/api/pipeline/jobs/${id}`, {
+      method: 'DELETE',
+    })
+  },
+
+  // 生活域：7 天轻量习惯矩阵
+  getHabitMatrix(days = 7) {
+    return request(`/api/life/habits?days=${days}`)
+  },
+  createHabit(data) {
+    return request('/api/life/habits', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+  toggleHabitCheckin(habitId, date) {
+    const q = date ? `?date=${encodeURIComponent(date)}` : ''
+    return request(`/api/life/habits/${habitId}/toggle${q}`, {
+      method: 'POST',
+    })
+  },
+  deleteHabit(habitId) {
+    return request(`/api/life/habits/${habitId}`, {
+      method: 'DELETE',
+    })
+  },
+
+  // 每日复盘与 14 天趋势
   listReviews() {
     return request('/api/reviews')
+  },
+  getReviewTrend(days = 14) {
+    return request(`/api/reviews/trend?days=${days}`)
   },
   getReviewByDate(date) {
     const q = date ? `?date=${encodeURIComponent(date)}` : ''
