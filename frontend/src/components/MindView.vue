@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue'
-import { NButton, NCard, NEmpty, NInput, NModal, NSelect, NTabPane, NTabs, NTag } from 'naive-ui'
+import { NButton, NCard, NEmpty, NInput, NModal, NSelect, NTab, NTabs, NTag } from 'naive-ui'
 
 const props = defineProps({
   thoughts: { type: Array, required: true },
@@ -127,8 +127,8 @@ function removeNote() {
   <div class="section-stack">
     <div class="flex-between">
       <NTabs v-model:value="subTab" type="segment" size="small" style="width: 300px">
-        <NTabPane name="inbox" :tab="`想法停车场 (${parkedCount})`" />
-        <NTabPane name="notes" :tab="`知识沉淀卡 (${notes.length})`" />
+        <NTab name="inbox">想法停车场 ({{ parkedCount }})</NTab>
+        <NTab name="notes">知识沉淀卡 ({{ notes.length }})</NTab>
       </NTabs>
       <NButton v-if="subTab === 'notes'" type="primary" size="small" @click="openNoteModal(null)">
         + 新建知识卡

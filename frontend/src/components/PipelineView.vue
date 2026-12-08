@@ -8,7 +8,7 @@ import {
   NInputNumber,
   NModal,
   NSelect,
-  NTabPane,
+  NTab,
   NTabs,
   NTag,
 } from 'naive-ui'
@@ -181,8 +181,8 @@ function deleteCurrentJob() {
     <!-- 视图切换 + 新建 -->
     <div class="flex-between">
       <NTabs v-model:value="viewMode" type="segment" size="small" style="width: 210px">
-        <NTabPane name="board" tab="看板视图" />
-        <NTabPane name="table" tab="表格视图" />
+        <NTab name="board">看板视图</NTab>
+        <NTab name="table">表格视图</NTab>
       </NTabs>
       <NButton type="primary" size="small" @click="openAddDialog">+ 记录新投递</NButton>
     </div>

@@ -26,6 +26,10 @@ const themeOverrides = computed(() => {
       primaryColorHover: brand.hover,
       primaryColorPressed: brand.pressed,
       primaryColorSuppl: brand.hover,
+      infoColor: brand.primary,
+      infoColorHover: brand.hover,
+      infoColorPressed: brand.pressed,
+      infoColorSuppl: brand.hover,
       borderRadius: '8px',
       fontFamily:
         "-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif",
@@ -33,6 +37,9 @@ const themeOverrides = computed(() => {
       cardColor: isDark ? (isWarm ? '#211F1D' : '#1E2228') : '#FFFFFF',
       modalColor: isDark ? (isWarm ? '#211F1D' : '#1E2228') : '#FFFFFF',
       borderColor: isDark ? (isWarm ? '#312D29' : '#2C313A') : isWarm ? '#ECE7E0' : '#E8EAEE',
+    },
+    Progress: {
+      fillColor: brand.primary,
     },
     Layout: {
       siderColor: isDark ? (isWarm ? '#1B1917' : '#181B20') : isWarm ? '#FAF8F6' : '#F7F8FA',
