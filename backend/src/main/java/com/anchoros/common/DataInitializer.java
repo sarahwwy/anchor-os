@@ -1,5 +1,9 @@
 package com.anchoros.common;
 
+import com.anchoros.health.HealthProfileMapper;
+import com.anchoros.health.HealthService;
+import com.anchoros.health.MedicalRecordMapper;
+import com.anchoros.health.WorkoutLogMapper;
 import com.anchoros.inbox.InboxService;
 import com.anchoros.inbox.KnowledgeNoteMapper;
 import com.anchoros.inbox.LearningTopicMapper;
@@ -37,12 +41,16 @@ public class DataInitializer implements CommandLineRunner {
     private final JobApplicationMapper jobMapper;
     private final HabitMapper habitMapper;
     private final DailyReviewMapper reviewMapper;
+    private final HealthProfileMapper healthProfileMapper;
+    private final MedicalRecordMapper medicalMapper;
+    private final WorkoutLogMapper workoutMapper;
 
     private final MainlineService mainlineService;
     private final InboxService inboxService;
     private final PipelineService pipelineService;
     private final LifeService lifeService;
     private final ReviewService reviewService;
+    private final HealthService healthService;
 
     public DataInitializer(
             MainlineGoalMapper goalMapper,
@@ -54,11 +62,15 @@ public class DataInitializer implements CommandLineRunner {
             JobApplicationMapper jobMapper,
             HabitMapper habitMapper,
             DailyReviewMapper reviewMapper,
+            HealthProfileMapper healthProfileMapper,
+            MedicalRecordMapper medicalMapper,
+            WorkoutLogMapper workoutMapper,
             MainlineService mainlineService,
             InboxService inboxService,
             PipelineService pipelineService,
             LifeService lifeService,
-            ReviewService reviewService
+            ReviewService reviewService,
+            HealthService healthService
     ) {
         this.goalMapper = goalMapper;
         this.taskMapper = taskMapper;
@@ -69,11 +81,15 @@ public class DataInitializer implements CommandLineRunner {
         this.jobMapper = jobMapper;
         this.habitMapper = habitMapper;
         this.reviewMapper = reviewMapper;
+        this.healthProfileMapper = healthProfileMapper;
+        this.medicalMapper = medicalMapper;
+        this.workoutMapper = workoutMapper;
         this.mainlineService = mainlineService;
         this.inboxService = inboxService;
         this.pipelineService = pipelineService;
         this.lifeService = lifeService;
         this.reviewService = reviewService;
+        this.healthService = healthService;
     }
 
     @Override
@@ -255,6 +271,43 @@ public class DataInitializer implements CommandLineRunner {
             reviewService.saveOrUpdate(today.minusDays(2), 5, "整理出 Redis 一致性口述框架，专注度极佳。", "无明显跑偏。");
             reviewService.saveOrUpdate(today.minusDays(1), 4, "美团一面完成 + 收到首家口头意向。", "收到拒信时波动 10 分钟，很快平复。");
             reviewService.saveOrUpdate(today, 4, "完成了简历里最难的一段订单风控项目量化改写，有了一个保底意向后心态稳了很多。", "看到一条 Rust 工具帖子差点跑偏，30 秒内放进停车场后顺利回到主线。");
+        }
+
+        if (healthProfileMapper.selectCount(null) == 0) {
+            healthService.updateProfile("O 型", 168.0, 56.5, "青霉素不过敏，轻微花粉过敏", "无慢病史", "维生素 D3（每日 1 粒）", "家人紧急联系人");
+        }
+
+        if (medicalMapper.selectCount(null) == 0) {
+            healthService.createMedicalRecord(
+                    today.minusDays(45),
+                    "CHECKUP",
+                    "市第一人民医院 · 体检中心",
+                    "年度全面体检",
+                    "常规年度体检",
+                    "血常规、肝肾功能、血糖均正常；轻度维生素 D 偏低、颈椎曲度略直",
+                    "补充维生素 D3，注意每小时起身活动颈肩",
+                    today.plusMonths(10),
+                    "",
+                    "整体健康状况良好，来年复查维生素 D 指标。"
+            );
+            healthService.createMedicalRecord(
+                    today.minusDays(12),
+                    "DENTAL",
+                    "口腔专科医院",
+                    "牙体牙髓科",
+                    "常规年度洁牙与口腔检查",
+                    "轻度牙结石，已完成超声波洁牙，无新增龋齿",
+                    "含氟牙膏 + 每日牙线",
+                    today.plusMonths(6),
+                    "",
+                    "医生建议每半年洗牙检查一次。"
+            );
+        }
+
+        if (workoutMapper.selectCount(null) == 0) {
+            healthService.createWorkout(today.minusDays(5), "跑步", 35, "MEDIUM", 310, 56.8, "慢跑 5 公里，配速稳定，跑完头脑非常清醒");
+            healthService.createWorkout(today.minusDays(3), "力量", 45, "HIGH", 260, 56.6, "核心与背部训练，肩颈放松很多");
+            healthService.createWorkout(today.minusDays(1), "瑜伽", 30, "LOW", 110, 56.5, "晚间拉伸放松，入睡质量提升");
         }
     }
 }

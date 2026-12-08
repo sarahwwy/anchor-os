@@ -17,6 +17,11 @@ spring:
     init:
       mode: always
 
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 12MB
+
   # 如后续切换到 MySQL，仅需在 pom.xml 引入 mysql-connector-j 并替换上方 datasource：
   # datasource:
   #   url: jdbc:mysql://localhost:3306/anchor_os?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai

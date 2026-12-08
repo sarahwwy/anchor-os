@@ -125,3 +125,44 @@ CREATE TABLE IF NOT EXISTS daily_reviews (
     updated_at TIMESTAMP NOT NULL,
     CONSTRAINT uk_daily_review_date UNIQUE (review_date)
 );
+
+-- V2.2 健康与就医档案
+CREATE TABLE IF NOT EXISTS health_profiles (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    blood_type VARCHAR(16),
+    height_cm DOUBLE,
+    weight_kg DOUBLE,
+    allergies VARCHAR(500),
+    chronic_conditions VARCHAR(500),
+    regular_medications VARCHAR(500),
+    emergency_contact VARCHAR(120),
+    updated_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS medical_records (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    visit_date DATE NOT NULL,
+    record_type VARCHAR(24) NOT NULL DEFAULT 'OUTPATIENT',
+    hospital VARCHAR(120) NOT NULL,
+    department VARCHAR(80),
+    symptoms VARCHAR(500),
+    diagnosis VARCHAR(500),
+    medications VARCHAR(800),
+    follow_up_date DATE,
+    attachment_urls VARCHAR(2000),
+    notes VARCHAR(1500),
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS workout_logs (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    workout_date DATE NOT NULL,
+    sport_type VARCHAR(30) NOT NULL,
+    duration_minutes INT NOT NULL,
+    intensity VARCHAR(16) NOT NULL DEFAULT 'MEDIUM',
+    calories INT,
+    weight_kg DOUBLE,
+    feeling VARCHAR(300),
+    created_at TIMESTAMP NOT NULL
+);

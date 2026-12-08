@@ -1,13 +1,34 @@
 <script setup>
-import { computed, reactive } from 'vue'
-import { NButton, NCard, NCheckbox, NEmpty, NInput, NProgress, NTag } from 'naive-ui'
+import { computed, reactive, ref, watch } from 'vue'
+import { NButton, NCard, NCheckbox, NEmpty, NInput, NProgress, NTab, NTabs, NTag } from 'naive-ui'
+import PipelineView from './PipelineView.vue'
 
 const props = defineProps({
   goal: { type: Object, required: true },
   milestones: { type: Array, required: true },
+  jobs: { type: Array, default: () => [] },
+  initialTab: { type: String, default: 'milestones' },
 })
 
-const emit = defineEmits(['open-goal-modal', 'add-step', 'toggle-step', 'push-step-today'])
+const emit = defineEmits([
+  'open-goal-modal',
+  'add-step',
+  'toggle-step',
+  'push-step-today',
+  'create-job',
+  'update-job',
+  'update-job-stage',
+  'push-job-today',
+  'delete-job',
+])
+
+const activeTab = ref(props.initialTab || 'milestones')
+watch(
+  () => props.initialTab,
+  (val) => {
+    if (val) activeTab.value = val
+  }
+)
 
 const stepDrafts = reactive({})
 
@@ -66,83 +87,104 @@ function submitStep(milestoneId) {
       </div>
     </section>
 
-    <!-- 阶段里程碑卡片网格 -->
-    <NCard v-if="milestones.length === 0">
-      <NEmpty description="暂无里程碑拆解数据" />
-    </NCard>
-    <div v-else class="grid-2">
-      <NCard
-        v-for="m in milestones"
-        :key="m.id"
-        :bordered="true"
-        content-style="padding: 20px; display: flex; flex-direction: column; justify-content: space-between; height: 100%;"
-      >
-        <div>
-          <div class="flex-between" style="margin-bottom: 10px">
-            <div class="flex-row" style="min-width: 0">
-              <NTag size="small" type="info" :bordered="false" class="tnum">{{ m.code }}</NTag>
-              <h3 style="margin: 0; font-size: 15px; font-weight: 600">{{ m.title }}</h3>
-            </div>
-            <span v-if="m.dueLabel" class="muted tnum" style="font-size: 12px">{{ m.dueLabel }}</span>
-          </div>
-
-          <div class="flex-row" style="gap: 10px; margin-bottom: 14px">
-            <NProgress
-              type="line"
-              :percentage="milestonePercent(m)"
-              :show-indicator="false"
-              :height="6"
-              style="flex: 1"
-            />
-            <span class="muted tnum" style="font-size: 12px">
-              {{ (m.steps || []).filter((s) => s.done).length }}/{{ (m.steps || []).length }}
-            </span>
-          </div>
-
-          <div style="display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px">
-            <div
-              v-for="s in m.steps || []"
-              :key="s.id"
-              class="row-item"
-              style="padding: 8px 10px; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px"
-            >
-              <div style="display: flex; align-items: flex-start; gap: 10px; min-width: 0">
-                <NCheckbox
-                  :checked="s.done"
-                  style="margin-top: 2px"
-                  @update:checked="emit('toggle-step', s.id)"
-                />
-                <span
-                  :style="{
-                    fontSize: '13.5px',
-                    textDecoration: s.done ? 'line-through' : 'none',
-                    color: s.done ? 'var(--ink-3)' : 'var(--ink-1)',
-                  }"
-                >
-                  {{ s.text }}
-                </span>
-              </div>
-
-              <NButton v-if="!s.done" size="tiny" style="flex-shrink: 0" @click="emit('push-step-today', s.id)">
-                推入今日
-              </NButton>
-            </div>
-          </div>
-        </div>
-
-        <div style="display: flex; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line)">
-          <NInput
-            v-model:value="stepDrafts[m.id]"
-            size="small"
-            maxlength="220"
-            placeholder="+ 追加拆解步骤..."
-            @keyup.enter="submitStep(m.id)"
-          />
-          <NButton size="small" :disabled="!(stepDrafts[m.id] || '').trim()" @click="submitStep(m.id)">
-            添加
-          </NButton>
-        </div>
-      </NCard>
+    <!-- 域内标签页：阶段里程碑 / 求职投递看板 -->
+    <div class="flex-between">
+      <NTabs v-model:value="activeTab" type="segment" size="small" style="width: 340px; max-width: 100%">
+        <NTab name="milestones">阶段里程碑 ({{ milestones.length }})</NTab>
+        <NTab name="pipeline">求职投递看板 ({{ jobs.length }})</NTab>
+      </NTabs>
     </div>
+
+    <template v-if="activeTab === 'milestones'">
+      <!-- 阶段里程碑卡片网格 -->
+      <NCard v-if="milestones.length === 0">
+        <NEmpty description="暂无里程碑拆解数据" />
+      </NCard>
+      <div v-else class="grid-2">
+        <NCard
+          v-for="m in milestones"
+          :key="m.id"
+          :bordered="true"
+          content-style="padding: 20px; display: flex; flex-direction: column; justify-content: space-between; height: 100%;"
+        >
+          <div>
+            <div class="flex-between" style="margin-bottom: 10px">
+              <div class="flex-row" style="min-width: 0">
+                <NTag size="small" type="info" :bordered="false" class="tnum">{{ m.code }}</NTag>
+                <h3 style="margin: 0; font-size: 15px; font-weight: 600">{{ m.title }}</h3>
+              </div>
+              <span v-if="m.dueLabel" class="muted tnum" style="font-size: 12px">{{ m.dueLabel }}</span>
+            </div>
+
+            <div class="flex-row" style="gap: 10px; margin-bottom: 14px">
+              <NProgress
+                type="line"
+                :percentage="milestonePercent(m)"
+                :show-indicator="false"
+                :height="6"
+                style="flex: 1"
+              />
+              <span class="muted tnum" style="font-size: 12px">
+                {{ (m.steps || []).filter((s) => s.done).length }}/{{ (m.steps || []).length }}
+              </span>
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px">
+              <div
+                v-for="s in m.steps || []"
+                :key="s.id"
+                class="row-item"
+                style="padding: 8px 10px; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px"
+              >
+                <div style="display: flex; align-items: flex-start; gap: 10px; min-width: 0">
+                  <NCheckbox
+                    :checked="s.done"
+                    style="margin-top: 2px"
+                    @update:checked="emit('toggle-step', s.id)"
+                  />
+                  <span
+                    :style="{
+                      fontSize: '13.5px',
+                      textDecoration: s.done ? 'line-through' : 'none',
+                      color: s.done ? 'var(--ink-3)' : 'var(--ink-1)',
+                    }"
+                  >
+                    {{ s.text }}
+                  </span>
+                </div>
+
+                <NButton v-if="!s.done" size="tiny" style="flex-shrink: 0" @click="emit('push-step-today', s.id)">
+                  推入今日
+                </NButton>
+              </div>
+            </div>
+          </div>
+
+          <div style="display: flex; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line)">
+            <NInput
+              v-model:value="stepDrafts[m.id]"
+              size="small"
+              maxlength="220"
+              placeholder="+ 追加拆解步骤..."
+              @keyup.enter="submitStep(m.id)"
+            />
+            <NButton size="small" :disabled="!(stepDrafts[m.id] || '').trim()" @click="submitStep(m.id)">
+              添加
+            </NButton>
+          </div>
+        </NCard>
+      </div>
+    </template>
+
+    <PipelineView
+      v-else
+      :jobs="jobs"
+      @create-job="(p) => emit('create-job', p)"
+      @update-job="(p) => emit('update-job', p)"
+      @update-job-stage="(p) => emit('update-job-stage', p)"
+      @push-job-today="(id) => emit('push-job-today', id)"
+      @delete-job="(id) => emit('delete-job', id)"
+    />
   </div>
 </template>
+

@@ -268,4 +268,77 @@ class AnchorOsApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].title").value("DDIA 分布式数据系统"));
     }
+
+    @Test
+    void v22_healthProfileMedicalWorkoutsAndUpload() throws Exception {
+        // 1. 更新个人基础健康卡
+        mockMvc.perform(put("/api/health/profile")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "bloodType": "A 型",
+                                  "heightCm": 170.0,
+                                  "weightKg": 60.5,
+                                  "allergies": "海鲜轻微过敏",
+                                  "regularMedications": "无"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.bloodType").value("A 型"))
+                .andExpect(jsonPath("$.data.weightKg").value(60.5));
+
+        // 2. 上传检查单附件（MockMultipartFile）
+        org.springframework.mock.web.MockMultipartFile mockFile =
+                new org.springframework.mock.web.MockMultipartFile(
+                        "file", "report.png", "image/png", new byte[]{1, 2, 3, 4}
+                );
+        MvcResult upRes = mockMvc.perform(multipart("/api/files/upload").file(mockFile))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.url").isNotEmpty())
+                .andReturn();
+        String uploadedUrl = objectMapper.readTree(upRes.getResponse().getContentAsString())
+                .path("data").path("url").asText();
+
+        mockMvc.perform(get(uploadedUrl))
+                .andExpect(status().isOk());
+
+        // 3. 记录看病就医档案并关联附件与复查提醒
+        mockMvc.perform(post("/api/health/medical")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "visitDate": "2026-12-01",
+                                  "recordType": "OUTPATIENT",
+                                  "hospital": "协和医院",
+                                  "department": "呼吸内科",
+                                  "symptoms": "换季咳嗽",
+                                  "diagnosis": "轻度咽炎",
+                                  "medications": "润喉含片",
+                                  "followUpDate": "2026-12-20",
+                                  "attachmentUrls": "%s"
+                                }
+                                """.formatted(uploadedUrl)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.hospital").value("协和医院"));
+
+        // 4. 记录运动日志并验证体重同步
+        mockMvc.perform(post("/api/health/workouts")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "sportType": "跑步",
+                                  "durationMinutes": 40,
+                                  "intensity": "MEDIUM",
+                                  "calories": 350,
+                                  "weightKg": 59.8,
+                                  "feeling": "状态很轻盈"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.durationMinutes").value(40));
+
+        mockMvc.perform(get("/api/health/profile"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.weightKg").value(59.8));
+    }
 }

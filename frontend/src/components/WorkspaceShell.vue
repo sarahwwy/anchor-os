@@ -20,7 +20,7 @@ import { api } from '../api/client'
 import HubView from './HubView.vue'
 import WorkView from './WorkView.vue'
 import MindView from './MindView.vue'
-import PipelineView from './PipelineView.vue'
+import HealthView from './HealthView.vue'
 import LifeView from './LifeView.vue'
 import ReviewView from './ReviewView.vue'
 
@@ -35,6 +35,7 @@ const message = useMessage()
 
 // ==================== Shell & Responsive State ====================
 const activeView = ref('hub')
+const workInitialTab = ref('milestones')
 const sidebarCollapsed = ref(false)
 const mobileNavOpen = ref(false)
 const isMobile = ref(false)
@@ -66,6 +67,17 @@ const thoughts = ref([])
 const notes = ref([])
 const learningTopics = ref([])
 const jobs = ref([])
+const healthProfile = ref({
+  bloodType: '',
+  heightCm: null,
+  weightKg: null,
+  allergies: '',
+  chronicConditions: '',
+  regularMedications: '',
+  emergencyContact: '',
+})
+const medicalRecords = ref([])
+const workouts = ref([])
 const habitMatrix = ref({ dates: [], habits: [] })
 const todayReview = ref(null)
 const recentReviews = ref([])
@@ -93,11 +105,11 @@ const goalForm = ref({ title: '', description: '', startDate: '', targetDate: ''
 
 const viewTitles = {
   hub: '今日中枢',
-  work: '主线拆解',
-  mind: '想法与知识',
+  work: '主线与工作',
+  mind: '想法与学习',
+  health: '健康与运动',
   life: '生活节律',
   review: '每日复盘',
-  pipeline: '求职投递看板',
 }
 
 const todayDateLabel = computed(() => {
@@ -166,11 +178,11 @@ const menuOptions = computed(() => [
   {
     type: 'group',
     key: 'grp-core',
-    label: '核心域',
+    label: '生命域',
     children: [
       {
         key: 'work',
-        label: makeMenuLabel('主线拆解', `${summary.value.milestonePercent}%`),
+        label: makeMenuLabel('主线与工作', `${summary.value.milestonePercent}%`),
         icon: makeIcon([
           ['circle', { cx: 12, cy: 12, r: 9 }],
           ['circle', { cx: 12, cy: 12, r: 4 }],
@@ -179,9 +191,16 @@ const menuOptions = computed(() => [
       },
       {
         key: 'mind',
-        label: makeMenuLabel('想法与知识', summary.value.parkedThoughts, true),
+        label: makeMenuLabel('想法与学习', summary.value.parkedThoughts, true),
         icon: makeIcon([
           ['path', { d: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z' }],
+        ]),
+      },
+      {
+        key: 'health',
+        label: makeMenuLabel('健康与运动', `${medicalRecords.value.length + workouts.value.length}`),
+        icon: makeIcon([
+          ['path', { d: 'M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z' }],
         ]),
       },
       {
@@ -202,26 +221,18 @@ const menuOptions = computed(() => [
       },
     ],
   },
-  {
-    type: 'group',
-    key: 'grp-plugin',
-    label: '阶段插件',
-    children: [
-      {
-        key: 'pipeline',
-        label: makeMenuLabel('求职投递看板', summary.value.totalJobs),
-        icon: makeIcon([
-          ['rect', { x: 3, y: 4, width: 18, height: 16, rx: 2 }],
-          ['line', { x1: 9, y1: 4, x2: 9, y2: 20 }],
-          ['line', { x1: 15, y1: 4, x2: 15, y2: 20 }],
-        ]),
-      },
-    ],
-  },
 ])
 
 function switchView(view) {
-  activeView.value = view
+  if (view === 'pipeline') {
+    workInitialTab.value = 'pipeline'
+    activeView.value = 'work'
+  } else {
+    if (view === 'work') {
+      workInitialTab.value = 'milestones'
+    }
+    activeView.value = view
+  }
   mobileNavOpen.value = false
   contentRef.value?.scrollTo({ top: 0 })
 }
@@ -253,6 +264,9 @@ async function loadAll() {
       noteData,
       learningData,
       jobData,
+      healthProfileData,
+      medicalData,
+      workoutData,
       habitData,
       todayRevData,
       recentRevData,
@@ -266,6 +280,9 @@ async function loadAll() {
       api.listNotes(),
       api.listLearningTopics(),
       api.listJobs(),
+      api.getHealthProfile(),
+      api.listMedicalRecords(),
+      api.listWorkouts(),
       api.getHabitMatrix(7),
       api.getReviewByDate(),
       api.listReviews(),
@@ -280,6 +297,9 @@ async function loadAll() {
     notes.value = noteData
     learningTopics.value = learningData
     jobs.value = jobData
+    healthProfile.value = healthProfileData
+    medicalRecords.value = medicalData
+    workouts.value = workoutData
     habitMatrix.value = habitData
     todayReview.value = todayRevData
     recentReviews.value = recentRevData
@@ -644,6 +664,68 @@ async function handleDeleteJob(id) {
   }
 }
 
+// ==================== Health Handlers ====================
+async function handleUpdateHealthProfile(payload) {
+  try {
+    healthProfile.value = await api.updateHealthProfile(payload)
+    message.success('个人基础健康卡已保存')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleCreateMedical(payload) {
+  try {
+    await api.createMedicalRecord(payload)
+    medicalRecords.value = await api.listMedicalRecords()
+    message.success('已新增就医/体检记录')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleUpdateMedical({ id, ...payload }) {
+  try {
+    await api.updateMedicalRecord(id, payload)
+    medicalRecords.value = await api.listMedicalRecords()
+    message.success('就医记录已更新')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleDeleteMedical(id) {
+  try {
+    await api.deleteMedicalRecord(id)
+    medicalRecords.value = await api.listMedicalRecords()
+    message.success('已删除就医记录')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleCreateWorkout(payload) {
+  try {
+    await api.createWorkout(payload)
+    const [wData, pData] = await Promise.all([api.listWorkouts(), api.getHealthProfile()])
+    workouts.value = wData
+    healthProfile.value = pData
+    message.success('运动记录已保存')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleDeleteWorkout(id) {
+  try {
+    await api.deleteWorkout(id)
+    workouts.value = await api.listWorkouts()
+    message.success('已删除运动记录')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
 // ==================== Life Handlers ====================
 async function handleCreateHabit(payload) {
   try {
@@ -999,10 +1081,17 @@ onBeforeUnmount(() => {
               v-else-if="activeView === 'work'"
               :goal="goal"
               :milestones="milestones"
+              :jobs="jobs"
+              :initial-tab="workInitialTab"
               @open-goal-modal="openGoalModal"
               @add-step="handleAddStep"
               @toggle-step="handleToggleStep"
               @push-step-today="handlePushStepToday"
+              @create-job="handleCreateJob"
+              @update-job="handleUpdateJob"
+              @update-job-stage="handleUpdateJobStage"
+              @push-job-today="handlePushJobToday"
+              @delete-job="handleDeleteJob"
             />
 
             <MindView
@@ -1025,14 +1114,17 @@ onBeforeUnmount(() => {
               @delete-learning="handleDeleteLearning"
             />
 
-            <PipelineView
-              v-else-if="activeView === 'pipeline'"
-              :jobs="jobs"
-              @create-job="handleCreateJob"
-              @update-job="handleUpdateJob"
-              @update-job-stage="handleUpdateJobStage"
-              @push-job-today="handlePushJobToday"
-              @delete-job="handleDeleteJob"
+            <HealthView
+              v-else-if="activeView === 'health'"
+              :profile="healthProfile"
+              :medical-records="medicalRecords"
+              :workouts="workouts"
+              @update-profile="handleUpdateHealthProfile"
+              @create-medical="handleCreateMedical"
+              @update-medical="handleUpdateMedical"
+              @delete-medical="handleDeleteMedical"
+              @create-workout="handleCreateWorkout"
+              @delete-workout="handleDeleteWorkout"
             />
 
             <LifeView
@@ -1118,9 +1210,9 @@ onBeforeUnmount(() => {
             <button
               v-for="item in [
                 { k: 'hub', t: '今日中枢', d: '主线聚焦与停车场' },
-                { k: 'work', t: '主线拆解', d: '阶段里程碑与边界' },
-                { k: 'mind', t: '想法与知识', d: '分流整理与卡片库' },
-                { k: 'pipeline', t: '求职投递看板', d: '漏斗追踪与面试复盘' },
+                { k: 'work', t: '主线与工作', d: '阶段里程碑与求职看板' },
+                { k: 'mind', t: '想法与学习', d: '孵化漏斗、知识卡与学习主题' },
+                { k: 'health', t: '健康与运动', d: '健康卡、就医档案与运动记录' },
                 { k: 'life', t: '生活节律', d: '7 天基础习惯矩阵' },
                 { k: 'review', t: '每日复盘', d: '14 天精力与推进趋势' },
               ]"

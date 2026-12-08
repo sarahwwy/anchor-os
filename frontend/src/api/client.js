@@ -247,4 +247,70 @@ export const api = {
       body: JSON.stringify(data),
     })
   },
+
+  // 通用本地附件上传（检查单、旅行照、封面等）
+  async uploadFile(file) {
+    const formData = new FormData()
+    formData.append('file', file)
+    const res = await fetch('/api/files/upload', {
+      method: 'POST',
+      body: formData,
+    })
+    let payload = null
+    try {
+      payload = await res.json()
+    } catch {
+      throw new Error(`上传响应异常 (HTTP ${res.status})`)
+    }
+    if (!res.ok || (payload && payload.code !== 0)) {
+      throw new Error(payload?.message || `上传失败 (HTTP ${res.status})`)
+    }
+    return payload.data
+  },
+
+  // 健康域：个人基础健康卡、就医档案与运动记录
+  getHealthProfile() {
+    return request('/api/health/profile')
+  },
+  updateHealthProfile(data) {
+    return request('/api/health/profile', {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    })
+  },
+  listMedicalRecords() {
+    return request('/api/health/medical')
+  },
+  createMedicalRecord(data) {
+    return request('/api/health/medical', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+  updateMedicalRecord(id, data) {
+    return request(`/api/health/medical/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    })
+  },
+  deleteMedicalRecord(id) {
+    return request(`/api/health/medical/${id}`, {
+      method: 'DELETE',
+    })
+  },
+  listWorkouts() {
+    return request('/api/health/workouts')
+  },
+  createWorkout(data) {
+    return request('/api/health/workouts', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+  deleteWorkout(id) {
+    return request(`/api/health/workouts/${id}`, {
+      method: 'DELETE',
+    })
+  },
 }
+
