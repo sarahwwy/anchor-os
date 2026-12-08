@@ -1,56 +1,26 @@
 package com.anchoros.inbox;
 
-import jakarta.persistence.*;
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+
 import java.time.Instant;
 
 /**
  * 思维倾倒箱 / 想法停车场条目。
  */
-@Entity
-@Table(name = "thoughts")
+@TableName("thoughts")
 public class Thought {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @TableId(type = IdType.AUTO)
     private Long id;
 
-    @Column(nullable = false, length = 1000)
     private String content;
-
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
     private ThoughtCategory category = ThoughtCategory.IDEA;
-
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
     private ThoughtStatus status = ThoughtStatus.PARKED;
-
-    /** 如果一键提拔为主线聚焦任务，记录对应 FocusTask ID */
     private Long promotedTaskId;
-
-    @Column(nullable = false, updatable = false)
     private Instant createdAt;
-
-    @Column(nullable = false)
     private Instant updatedAt;
-
-    @PrePersist
-    protected void onCreate() {
-        Instant now = Instant.now();
-        this.createdAt = now;
-        this.updatedAt = now;
-        if (this.category == null) {
-            this.category = ThoughtCategory.IDEA;
-        }
-        if (this.status == null) {
-            this.status = ThoughtStatus.PARKED;
-        }
-    }
-
-    @PreUpdate
-    protected void onUpdate() {
-        this.updatedAt = Instant.now();
-    }
 
     public Long getId() {
         return id;
@@ -96,7 +66,15 @@ public class Thought {
         return createdAt;
     }
 
+    public void setCreatedAt(Instant createdAt) {
+        this.createdAt = createdAt;
+    }
+
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    public void setUpdatedAt(Instant updatedAt) {
+        this.updatedAt = updatedAt;
     }
 }

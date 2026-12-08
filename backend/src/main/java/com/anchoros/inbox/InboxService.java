@@ -3,67 +3,76 @@ package com.anchoros.inbox;
 import com.anchoros.common.ResourceNotFoundException;
 import com.anchoros.mainline.FocusTask;
 import com.anchoros.mainline.MainlineService;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
 @Service
 public class InboxService {
 
-    private final ThoughtRepository thoughtRepository;
-    private final KnowledgeNoteRepository noteRepository;
+    private final ThoughtMapper thoughtMapper;
+    private final KnowledgeNoteMapper noteMapper;
     private final MainlineService mainlineService;
 
     public InboxService(
-            ThoughtRepository thoughtRepository,
-            KnowledgeNoteRepository noteRepository,
+            ThoughtMapper thoughtMapper,
+            KnowledgeNoteMapper noteMapper,
             MainlineService mainlineService
     ) {
-        this.thoughtRepository = thoughtRepository;
-        this.noteRepository = noteRepository;
+        this.thoughtMapper = thoughtMapper;
+        this.noteMapper = noteMapper;
         this.mainlineService = mainlineService;
     }
 
     @Transactional(readOnly = true)
     public List<Thought> listThoughts(ThoughtStatus status, ThoughtCategory category) {
-        if (status != null && category != null) {
-            return thoughtRepository.findByStatusAndCategoryOrderByCreatedAtDesc(status, category);
-        }
+        LambdaQueryWrapper<Thought> wrapper = Wrappers.<Thought>lambdaQuery()
+                .orderByDesc(Thought::getCreatedAt);
         if (status != null) {
-            return thoughtRepository.findByStatusOrderByCreatedAtDesc(status);
+            wrapper.eq(Thought::getStatus, status);
         }
         if (category != null) {
-            return thoughtRepository.findByCategoryOrderByCreatedAtDesc(category);
+            wrapper.eq(Thought::getCategory, category);
         }
-        return thoughtRepository.findAllByOrderByCreatedAtDesc();
+        return thoughtMapper.selectList(wrapper);
     }
 
     @Transactional
     public Thought createThought(String content, ThoughtCategory category) {
+        Instant now = Instant.now();
         Thought thought = new Thought();
         thought.setContent(content.trim());
         thought.setCategory(category != null ? category : ThoughtCategory.IDEA);
         thought.setStatus(ThoughtStatus.PARKED);
-        return thoughtRepository.save(thought);
+        thought.setCreatedAt(now);
+        thought.setUpdatedAt(now);
+        thoughtMapper.insert(thought);
+        return thought;
     }
 
     @Transactional
     public Thought updateStatus(Long id, ThoughtStatus status) {
-        Thought thought = thoughtRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("未找到该想法记录: " + id));
+        Thought thought = thoughtMapper.selectById(id);
+        if (thought == null) {
+            throw new ResourceNotFoundException("未找到该想法记录: " + id);
+        }
         thought.setStatus(status);
-        return thoughtRepository.save(thought);
+        thought.setUpdatedAt(Instant.now());
+        thoughtMapper.updateById(thought);
+        return thought;
     }
 
-    /**
-     * 将倾倒箱中的想法一键提拔为今日主线聚焦任务，并在同一事务中更新想法状态。
-     */
     @Transactional
     public PromoteResult promoteToFocusTask(Long id, LocalDate targetDate) {
-        Thought thought = thoughtRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("未找到该想法记录: " + id));
+        Thought thought = thoughtMapper.selectById(id);
+        if (thought == null) {
+            throw new ResourceNotFoundException("未找到该想法记录: " + id);
+        }
 
         String raw = thought.getContent().trim();
         String taskTitle = raw.length() > 180 ? raw.substring(0, 180) + "..." : raw;
@@ -78,17 +87,17 @@ public class InboxService {
 
         thought.setStatus(ThoughtStatus.PROMOTED);
         thought.setPromotedTaskId(task.getId());
-        Thought savedThought = thoughtRepository.save(thought);
-        return new PromoteResult(savedThought, task);
+        thought.setUpdatedAt(Instant.now());
+        thoughtMapper.updateById(thought);
+        return new PromoteResult(thought, task);
     }
 
-    /**
-     * 将想法停车场中的条目一键沉淀为知识卡片，并将原想法状态更新为 NOTED。
-     */
     @Transactional
     public ConvertNoteResult convertToNote(Long id) {
-        Thought thought = thoughtRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("未找到该想法记录: " + id));
+        Thought thought = thoughtMapper.selectById(id);
+        if (thought == null) {
+            throw new ResourceNotFoundException("未找到该想法记录: " + id);
+        }
 
         String raw = thought.getContent().trim();
         String title = raw.length() > 24 ? raw.substring(0, 24) + "..." : raw;
@@ -99,46 +108,57 @@ public class InboxService {
             case MOOD -> "情绪觉察";
         };
 
+        Instant now = Instant.now();
         KnowledgeNote note = new KnowledgeNote();
         note.setTitle(title);
         note.setTag(tag);
         note.setContent(raw);
         note.setSourceThoughtId(thought.getId());
-        KnowledgeNote savedNote = noteRepository.save(note);
+        note.setCreatedAt(now);
+        note.setUpdatedAt(now);
+        noteMapper.insert(note);
 
         thought.setStatus(ThoughtStatus.NOTED);
-        Thought savedThought = thoughtRepository.save(thought);
-        return new ConvertNoteResult(savedThought, savedNote);
+        thought.setUpdatedAt(now);
+        thoughtMapper.updateById(thought);
+        return new ConvertNoteResult(thought, note);
     }
 
     @Transactional
     public void deleteThought(Long id) {
-        if (!thoughtRepository.existsById(id)) {
+        if (thoughtMapper.deleteById(id) == 0) {
             throw new ResourceNotFoundException("未找到该想法记录: " + id);
         }
-        thoughtRepository.deleteById(id);
     }
 
     // ==================== 知识沉淀卡片 ====================
 
     @Transactional(readOnly = true)
     public List<KnowledgeNote> listNotes() {
-        return noteRepository.findAllByOrderByUpdatedAtDesc();
+        return noteMapper.selectList(
+                Wrappers.<KnowledgeNote>lambdaQuery().orderByDesc(KnowledgeNote::getUpdatedAt)
+        );
     }
 
     @Transactional
     public KnowledgeNote createNote(String title, String tag, String content) {
+        Instant now = Instant.now();
         KnowledgeNote note = new KnowledgeNote();
         note.setTitle(title.trim());
         note.setTag(tag != null && !tag.isBlank() ? tag.trim() : "知识沉淀");
         note.setContent(content != null ? content.trim() : "");
-        return noteRepository.save(note);
+        note.setCreatedAt(now);
+        note.setUpdatedAt(now);
+        noteMapper.insert(note);
+        return note;
     }
 
     @Transactional
     public KnowledgeNote updateNote(Long id, String title, String tag, String content) {
-        KnowledgeNote note = noteRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("未找到知识卡片: " + id));
+        KnowledgeNote note = noteMapper.selectById(id);
+        if (note == null) {
+            throw new ResourceNotFoundException("未找到知识卡片: " + id);
+        }
         note.setTitle(title.trim());
         if (tag != null && !tag.isBlank()) {
             note.setTag(tag.trim());
@@ -146,15 +166,16 @@ public class InboxService {
         if (content != null) {
             note.setContent(content.trim());
         }
-        return noteRepository.save(note);
+        note.setUpdatedAt(Instant.now());
+        noteMapper.updateById(note);
+        return note;
     }
 
     @Transactional
     public void deleteNote(Long id) {
-        if (!noteRepository.existsById(id)) {
+        if (noteMapper.deleteById(id) == 0) {
             throw new ResourceNotFoundException("未找到知识卡片: " + id);
         }
-        noteRepository.deleteById(id);
     }
 
     public record PromoteResult(Thought thought, FocusTask task) {}

@@ -1,38 +1,25 @@
 package com.anchoros.mainline;
 
-import jakarta.persistence.*;
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+
 import java.time.Instant;
 
 /**
  * 阶段里程碑（将宏观主线拆解为 3~4 个阶段节点）。
  */
-@Entity
-@Table(name = "milestones")
+@TableName("milestones")
 public class Milestone {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @TableId(type = IdType.AUTO)
     private Long id;
 
-    @Column(nullable = false, length = 16)
     private String code;
-
-    @Column(nullable = false, length = 120)
     private String title;
-
-    @Column(length = 40)
     private String dueLabel;
-
-    @Column(nullable = false)
     private int sortOrder = 0;
-
-    @Column(nullable = false, updatable = false)
     private Instant createdAt;
-
-    @PrePersist
-    protected void onCreate() {
-        this.createdAt = Instant.now();
-    }
 
     public Long getId() {
         return id;
@@ -76,5 +63,9 @@ public class Milestone {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public void setCreatedAt(Instant createdAt) {
+        this.createdAt = createdAt;
     }
 }

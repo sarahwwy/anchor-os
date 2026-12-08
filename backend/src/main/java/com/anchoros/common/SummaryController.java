@@ -1,18 +1,24 @@
 package com.anchoros.common;
 
-import com.anchoros.inbox.KnowledgeNoteRepository;
-import com.anchoros.inbox.ThoughtRepository;
+import com.anchoros.inbox.KnowledgeNoteMapper;
+import com.anchoros.inbox.Thought;
+import com.anchoros.inbox.ThoughtMapper;
 import com.anchoros.inbox.ThoughtStatus;
-import com.anchoros.life.HabitCheckinRepository;
-import com.anchoros.life.HabitRepository;
-import com.anchoros.mainline.FocusTaskRepository;
+import com.anchoros.life.HabitCheckin;
+import com.anchoros.life.HabitCheckinMapper;
+import com.anchoros.life.HabitMapper;
+import com.anchoros.mainline.FocusTask;
+import com.anchoros.mainline.FocusTaskMapper;
 import com.anchoros.mainline.MainlineGoal;
 import com.anchoros.mainline.MainlineService;
-import com.anchoros.mainline.MilestoneStepRepository;
+import com.anchoros.mainline.MilestoneStep;
+import com.anchoros.mainline.MilestoneStepMapper;
 import com.anchoros.mainline.TaskStatus;
-import com.anchoros.pipeline.JobApplicationRepository;
+import com.anchoros.pipeline.JobApplication;
+import com.anchoros.pipeline.JobApplicationMapper;
 import com.anchoros.pipeline.JobStage;
-import com.anchoros.review.DailyReviewRepository;
+import com.anchoros.review.DailyReviewMapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -25,35 +31,35 @@ import java.time.temporal.ChronoUnit;
 public class SummaryController {
 
     private final MainlineService mainlineService;
-    private final FocusTaskRepository taskRepository;
-    private final MilestoneStepRepository stepRepository;
-    private final ThoughtRepository thoughtRepository;
-    private final KnowledgeNoteRepository noteRepository;
-    private final HabitRepository habitRepository;
-    private final HabitCheckinRepository habitCheckinRepository;
-    private final JobApplicationRepository jobRepository;
-    private final DailyReviewRepository reviewRepository;
+    private final FocusTaskMapper taskMapper;
+    private final MilestoneStepMapper stepMapper;
+    private final ThoughtMapper thoughtMapper;
+    private final KnowledgeNoteMapper noteMapper;
+    private final HabitMapper habitMapper;
+    private final HabitCheckinMapper habitCheckinMapper;
+    private final JobApplicationMapper jobMapper;
+    private final DailyReviewMapper reviewMapper;
 
     public SummaryController(
             MainlineService mainlineService,
-            FocusTaskRepository taskRepository,
-            MilestoneStepRepository stepRepository,
-            ThoughtRepository thoughtRepository,
-            KnowledgeNoteRepository noteRepository,
-            HabitRepository habitRepository,
-            HabitCheckinRepository habitCheckinRepository,
-            JobApplicationRepository jobRepository,
-            DailyReviewRepository reviewRepository
+            FocusTaskMapper taskMapper,
+            MilestoneStepMapper stepMapper,
+            ThoughtMapper thoughtMapper,
+            KnowledgeNoteMapper noteMapper,
+            HabitMapper habitMapper,
+            HabitCheckinMapper habitCheckinMapper,
+            JobApplicationMapper jobMapper,
+            DailyReviewMapper reviewMapper
     ) {
         this.mainlineService = mainlineService;
-        this.taskRepository = taskRepository;
-        this.stepRepository = stepRepository;
-        this.thoughtRepository = thoughtRepository;
-        this.noteRepository = noteRepository;
-        this.habitRepository = habitRepository;
-        this.habitCheckinRepository = habitCheckinRepository;
-        this.jobRepository = jobRepository;
-        this.reviewRepository = reviewRepository;
+        this.taskMapper = taskMapper;
+        this.stepMapper = stepMapper;
+        this.thoughtMapper = thoughtMapper;
+        this.noteMapper = noteMapper;
+        this.habitMapper = habitMapper;
+        this.habitCheckinMapper = habitCheckinMapper;
+        this.jobMapper = jobMapper;
+        this.reviewMapper = reviewMapper;
     }
 
     public record WorkspaceSummary(
@@ -78,21 +84,38 @@ public class SummaryController {
         LocalDate today = LocalDate.now();
         MainlineGoal goal = mainlineService.getOrCreateActiveGoal();
         long days = Math.max(1, ChronoUnit.DAYS.between(goal.getStartDate(), today) + 1);
-        long totalTasks = taskRepository.countByFocusDate(today);
-        long doneTasks = taskRepository.countByFocusDateAndStatus(today, TaskStatus.DONE);
-        long parked = thoughtRepository.countByStatus(ThoughtStatus.PARKED);
-        long reviews = reviewRepository.count();
 
-        long msTotal = stepRepository.count();
-        long msDone = stepRepository.countByDoneTrue();
+        long totalTasks = taskMapper.selectCount(
+                Wrappers.<FocusTask>lambdaQuery().eq(FocusTask::getFocusDate, today)
+        );
+        long doneTasks = taskMapper.selectCount(
+                Wrappers.<FocusTask>lambdaQuery()
+                        .eq(FocusTask::getFocusDate, today)
+                        .eq(FocusTask::getStatus, TaskStatus.DONE)
+        );
+        long parked = thoughtMapper.selectCount(
+                Wrappers.<Thought>lambdaQuery().eq(Thought::getStatus, ThoughtStatus.PARKED)
+        );
+        long reviews = reviewMapper.selectCount(null);
+
+        long msTotal = stepMapper.selectCount(null);
+        long msDone = stepMapper.selectCount(
+                Wrappers.<MilestoneStep>lambdaQuery().eq(MilestoneStep::isDone, true)
+        );
         int msPct = msTotal == 0 ? 0 : (int) Math.round((msDone * 100.0) / msTotal);
 
-        long notes = noteRepository.count();
-        long totalHabits = habitRepository.count();
-        long todayHabitsDone = habitCheckinRepository.countByCheckinDate(today);
-        long totalJobs = jobRepository.count();
-        long interviewingJobs = jobRepository.countByStage(JobStage.INTERVIEW);
-        long offerJobs = jobRepository.countByStage(JobStage.OFFER);
+        long notes = noteMapper.selectCount(null);
+        long totalHabits = habitMapper.selectCount(null);
+        long todayHabitsDone = habitCheckinMapper.selectCount(
+                Wrappers.<HabitCheckin>lambdaQuery().eq(HabitCheckin::getCheckinDate, today)
+        );
+        long totalJobs = jobMapper.selectCount(null);
+        long interviewingJobs = jobMapper.selectCount(
+                Wrappers.<JobApplication>lambdaQuery().eq(JobApplication::getStage, JobStage.INTERVIEW)
+        );
+        long offerJobs = jobMapper.selectCount(
+                Wrappers.<JobApplication>lambdaQuery().eq(JobApplication::getStage, JobStage.OFFER)
+        );
 
         return ApiResponse.ok(new WorkspaceSummary(
                 days,

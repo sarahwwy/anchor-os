@@ -1,35 +1,24 @@
 package com.anchoros.life;
 
-import jakarta.persistence.*;
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+
 import java.time.Instant;
 import java.time.LocalDate;
 
 /**
  * 生活域 · 习惯按日打卡记录。
  */
-@Entity
-@Table(name = "habit_checkins", uniqueConstraints = {
-        @UniqueConstraint(name = "uk_habit_checkin_day", columnNames = {"habitId", "checkinDate"})
-})
+@TableName("habit_checkins")
 public class HabitCheckin {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @TableId(type = IdType.AUTO)
     private Long id;
 
-    @Column(nullable = false)
     private Long habitId;
-
-    @Column(nullable = false)
     private LocalDate checkinDate;
-
-    @Column(nullable = false, updatable = false)
     private Instant createdAt;
-
-    @PrePersist
-    protected void onCreate() {
-        this.createdAt = Instant.now();
-    }
 
     public Long getId() {
         return id;
@@ -57,5 +46,9 @@ public class HabitCheckin {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public void setCreatedAt(Instant createdAt) {
+        this.createdAt = createdAt;
     }
 }

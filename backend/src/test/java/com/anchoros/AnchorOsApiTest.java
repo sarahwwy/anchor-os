@@ -23,8 +23,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 @TestPropertySource(properties = {
         "spring.datasource.url=jdbc:h2:mem:anchoros-test;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
-        "spring.sql.init.mode=always",
-        "spring.jpa.hibernate.ddl-auto=validate"
+        "spring.sql.init.mode=always"
 })
 class AnchorOsApiTest {
 

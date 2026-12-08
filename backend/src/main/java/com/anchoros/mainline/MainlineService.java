@@ -1,6 +1,7 @@
 package com.anchoros.mainline;
 
 import com.anchoros.common.ResourceNotFoundException;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -13,21 +14,21 @@ import java.util.stream.Collectors;
 @Service
 public class MainlineService {
 
-    private final MainlineGoalRepository goalRepository;
-    private final FocusTaskRepository taskRepository;
-    private final MilestoneRepository milestoneRepository;
-    private final MilestoneStepRepository stepRepository;
+    private final MainlineGoalMapper goalMapper;
+    private final FocusTaskMapper taskMapper;
+    private final MilestoneMapper milestoneMapper;
+    private final MilestoneStepMapper stepMapper;
 
     public MainlineService(
-            MainlineGoalRepository goalRepository,
-            FocusTaskRepository taskRepository,
-            MilestoneRepository milestoneRepository,
-            MilestoneStepRepository stepRepository
+            MainlineGoalMapper goalMapper,
+            FocusTaskMapper taskMapper,
+            MilestoneMapper milestoneMapper,
+            MilestoneStepMapper stepMapper
     ) {
-        this.goalRepository = goalRepository;
-        this.taskRepository = taskRepository;
-        this.milestoneRepository = milestoneRepository;
-        this.stepRepository = stepRepository;
+        this.goalMapper = goalMapper;
+        this.taskMapper = taskMapper;
+        this.milestoneMapper = milestoneMapper;
+        this.stepMapper = stepMapper;
     }
 
     public record MilestoneView(
@@ -40,16 +41,26 @@ public class MainlineService {
 
     @Transactional
     public MainlineGoal getOrCreateActiveGoal() {
-        return goalRepository.findFirstByActiveTrueOrderByUpdatedAtDesc()
-                .orElseGet(() -> {
-                    MainlineGoal goal = new MainlineGoal();
-                    goal.setTitle("拿下下一份 Java 后端核心开发 Offer");
-                    goal.setDescription("未来 3 周冻结副业与新语言焦虑，每天只推进 1~3 件求职最小动作，其余想法统一停放至停车场。");
-                    goal.setStartDate(LocalDate.now());
-                    goal.setTargetDate(LocalDate.now().plusWeeks(3));
-                    goal.setActive(true);
-                    return goalRepository.save(goal);
-                });
+        List<MainlineGoal> activeList = goalMapper.selectList(
+                Wrappers.<MainlineGoal>lambdaQuery()
+                        .eq(MainlineGoal::isActive, true)
+                        .orderByDesc(MainlineGoal::getUpdatedAt)
+                        .last("LIMIT 1")
+        );
+        if (!activeList.isEmpty()) {
+            return activeList.getFirst();
+        }
+        Instant now = Instant.now();
+        MainlineGoal goal = new MainlineGoal();
+        goal.setTitle("拿下下一份 Java 后端核心开发 Offer");
+        goal.setDescription("未来 3 周冻结副业与新语言焦虑，每天只推进 1~3 件求职最小动作，其余想法统一停放至停车场。");
+        goal.setStartDate(LocalDate.now());
+        goal.setTargetDate(LocalDate.now().plusWeeks(3));
+        goal.setActive(true);
+        goal.setCreatedAt(now);
+        goal.setUpdatedAt(now);
+        goalMapper.insert(goal);
+        return goal;
     }
 
     @Transactional
@@ -61,13 +72,20 @@ public class MainlineService {
             goal.setStartDate(startDate);
         }
         goal.setTargetDate(targetDate);
-        return goalRepository.save(goal);
+        goal.setUpdatedAt(Instant.now());
+        goalMapper.updateById(goal);
+        return goal;
     }
 
     @Transactional(readOnly = true)
     public List<FocusTask> listTasksByDate(LocalDate date) {
         LocalDate target = date != null ? date : LocalDate.now();
-        return taskRepository.findByFocusDateOrderByStatusAscCreatedAtAsc(target);
+        return taskMapper.selectList(
+                Wrappers.<FocusTask>lambdaQuery()
+                        .eq(FocusTask::getFocusDate, target)
+                        .orderByDesc(FocusTask::getStatus)
+                        .orderByAsc(FocusTask::getCreatedAt)
+        );
     }
 
     @Transactional
@@ -97,13 +115,17 @@ public class MainlineService {
         task.setEstimatedPomodoros(estimatedPomodoros != null && estimatedPomodoros >= 1 ? estimatedPomodoros : 1);
         task.setCompletedPomodoros(0);
         task.setStatus(TaskStatus.TODO);
-        return taskRepository.save(task);
+        task.setCreatedAt(Instant.now());
+        taskMapper.insert(task);
+        return task;
     }
 
     @Transactional
     public FocusTask toggleTask(Long id) {
-        FocusTask task = taskRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("未找到主线任务: " + id));
+        FocusTask task = taskMapper.selectById(id);
+        if (task == null) {
+            throw new ResourceNotFoundException("未找到主线任务: " + id);
+        }
         if (task.getStatus() == TaskStatus.DONE) {
             task.setStatus(TaskStatus.TODO);
             task.setCompletedAt(null);
@@ -111,42 +133,56 @@ public class MainlineService {
             task.setStatus(TaskStatus.DONE);
             task.setCompletedAt(Instant.now());
         }
-        return taskRepository.save(task);
+        taskMapper.updateById(task);
+        return task;
     }
 
     @Transactional
     public FocusTask incrementPomodoro(Long id) {
-        FocusTask task = taskRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("未找到主线任务: " + id));
+        FocusTask task = taskMapper.selectById(id);
+        if (task == null) {
+            throw new ResourceNotFoundException("未找到主线任务: " + id);
+        }
         task.setCompletedPomodoros(task.getCompletedPomodoros() + 1);
-        return taskRepository.save(task);
+        taskMapper.updateById(task);
+        return task;
     }
 
     @Transactional
     public FocusTask updateTask(Long id, String title, String notes) {
-        FocusTask task = taskRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("未找到主线任务: " + id));
+        FocusTask task = taskMapper.selectById(id);
+        if (task == null) {
+            throw new ResourceNotFoundException("未找到主线任务: " + id);
+        }
         task.setTitle(title.trim());
         if (notes != null) {
             task.setNotes(notes.trim());
         }
-        return taskRepository.save(task);
+        taskMapper.updateById(task);
+        return task;
     }
 
     @Transactional
     public void deleteTask(Long id) {
-        if (!taskRepository.existsById(id)) {
+        if (taskMapper.deleteById(id) == 0) {
             throw new ResourceNotFoundException("未找到主线任务: " + id);
         }
-        taskRepository.deleteById(id);
     }
 
     // ==================== 阶段里程碑 ====================
 
     @Transactional(readOnly = true)
     public List<MilestoneView> listMilestones() {
-        List<Milestone> milestones = milestoneRepository.findAllByOrderBySortOrderAscIdAsc();
-        Map<Long, List<MilestoneStep>> groupedSteps = stepRepository.findAllByOrderBySortOrderAscIdAsc()
+        List<Milestone> milestones = milestoneMapper.selectList(
+                Wrappers.<Milestone>lambdaQuery()
+                        .orderByAsc(Milestone::getSortOrder)
+                        .orderByAsc(Milestone::getId)
+        );
+        Map<Long, List<MilestoneStep>> groupedSteps = stepMapper.selectList(
+                        Wrappers.<MilestoneStep>lambdaQuery()
+                                .orderByAsc(MilestoneStep::getSortOrder)
+                                .orderByAsc(MilestoneStep::getId)
+                )
                 .stream()
                 .collect(Collectors.groupingBy(MilestoneStep::getMilestoneId));
 
@@ -168,38 +204,50 @@ public class MainlineService {
         m.setTitle(title.trim());
         m.setDueLabel(dueLabel != null ? dueLabel.trim() : "");
         m.setSortOrder(sortOrder);
-        return milestoneRepository.save(m);
+        m.setCreatedAt(Instant.now());
+        milestoneMapper.insert(m);
+        return m;
     }
 
     @Transactional
     public MilestoneStep addStep(Long milestoneId, String text) {
-        if (!milestoneRepository.existsById(milestoneId)) {
+        if (milestoneMapper.selectById(milestoneId) == null) {
             throw new ResourceNotFoundException("未找到里程碑: " + milestoneId);
         }
-        List<MilestoneStep> existing = stepRepository.findByMilestoneIdOrderBySortOrderAscIdAsc(milestoneId);
+        long existingCount = stepMapper.selectCount(
+                Wrappers.<MilestoneStep>lambdaQuery().eq(MilestoneStep::getMilestoneId, milestoneId)
+        );
         MilestoneStep step = new MilestoneStep();
         step.setMilestoneId(milestoneId);
         step.setText(text.trim());
         step.setDone(false);
-        step.setSortOrder(existing.size());
-        return stepRepository.save(step);
+        step.setSortOrder((int) existingCount);
+        step.setCreatedAt(Instant.now());
+        stepMapper.insert(step);
+        return step;
     }
 
     @Transactional
     public MilestoneStep toggleStep(Long stepId) {
-        MilestoneStep step = stepRepository.findById(stepId)
-                .orElseThrow(() -> new ResourceNotFoundException("未找到里程碑步骤: " + stepId));
+        MilestoneStep step = stepMapper.selectById(stepId);
+        if (step == null) {
+            throw new ResourceNotFoundException("未找到里程碑步骤: " + stepId);
+        }
         step.setDone(!step.isDone());
-        return stepRepository.save(step);
+        stepMapper.updateById(step);
+        return step;
     }
 
     @Transactional
     public FocusTask pushStepToToday(Long stepId) {
-        MilestoneStep step = stepRepository.findById(stepId)
-                .orElseThrow(() -> new ResourceNotFoundException("未找到里程碑步骤: " + stepId));
-        Milestone milestone = milestoneRepository.findById(step.getMilestoneId())
-                .orElseThrow(() -> new ResourceNotFoundException("未找到里程碑: " + step.getMilestoneId()));
-
+        MilestoneStep step = stepMapper.selectById(stepId);
+        if (step == null) {
+            throw new ResourceNotFoundException("未找到里程碑步骤: " + stepId);
+        }
+        Milestone milestone = milestoneMapper.selectById(step.getMilestoneId());
+        if (milestone == null) {
+            throw new ResourceNotFoundException("未找到里程碑: " + step.getMilestoneId());
+        }
         String origin = "里程碑 " + milestone.getCode();
         return createTask(
                 step.getText(),

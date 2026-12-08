@@ -13,12 +13,13 @@
 
     <groupId>com.anchoros</groupId>
     <artifactId>anchor-os-backend</artifactId>
-    <version>0.1.0</version>
+    <version>0.2.0</version>
     <name>AnchorOS Backend</name>
-    <description>AnchorOS 个人管理平台后端（V2：主线与里程碑、想法与知识卡片、求职看板、生活节律、每日复盘）</description>
+    <description>AnchorOS 个人管理平台后端（Java 21 + Spring Boot 3 + MyBatis-Plus + H2/MySQL）</description>
 
     <properties>
         <java.version>21</java.version>
+        <mybatis-plus.version>3.5.9</mybatis-plus.version>
     </properties>
 
     <dependencies>
@@ -27,15 +28,16 @@
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
         <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-data-jpa</artifactId>
+            <groupId>com.baomidou</groupId>
+            <artifactId>mybatis-plus-spring-boot3-starter</artifactId>
+            <version>${mybatis-plus.version}</version>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-validation</artifactId>
         </dependency>
 
-        <!-- V1 默认使用 H2 本地文件库，零配置持久化；后续可替换为 mysql-connector-j -->
+        <!-- 本地默认使用 H2 文件库（MODE=MySQL），零配置持久化；后续可替换为 mysql-connector-j -->
         <dependency>
             <groupId>com.h2database</groupId>
             <artifactId>h2</artifactId>

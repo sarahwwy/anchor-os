@@ -24,18 +24,18 @@ spring:
   #   username: root
   #   password: your_password
 
-  jpa:
-    hibernate:
-      ddl-auto: validate
-    open-in-view: false
-    properties:
-      hibernate:
-        format_sql: true
-
   h2:
     console:
       enabled: true
       path: /h2-console
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+    db-config:
+      id-type: auto
 
 logging:
   level:

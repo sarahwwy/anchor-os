@@ -1,55 +1,27 @@
 package com.anchoros.review;
 
-import jakarta.persistence.*;
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+
 import java.time.Instant;
 import java.time.LocalDate;
 
 /**
  * 每日极简复盘：精力状态 + 今日推进 + 今日岔路觉察。
  */
-@Entity
-@Table(name = "daily_reviews", uniqueConstraints = {
-        @UniqueConstraint(name = "uk_daily_review_date", columnNames = "reviewDate")
-})
+@TableName("daily_reviews")
 public class DailyReview {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @TableId(type = IdType.AUTO)
     private Long id;
 
-    @Column(nullable = false)
     private LocalDate reviewDate;
-
-    /** 精力与情绪状态：1（很疲惫）到 5（电量充足） */
-    @Column(nullable = false)
     private int energyLevel = 3;
-
-    @Column(length = 1000)
     private String progressNote;
-
-    @Column(length = 1000)
     private String distractionNote;
-
-    @Column(nullable = false, updatable = false)
     private Instant createdAt;
-
-    @Column(nullable = false)
     private Instant updatedAt;
-
-    @PrePersist
-    protected void onCreate() {
-        Instant now = Instant.now();
-        this.createdAt = now;
-        this.updatedAt = now;
-        if (this.reviewDate == null) {
-            this.reviewDate = LocalDate.now();
-        }
-    }
-
-    @PreUpdate
-    protected void onUpdate() {
-        this.updatedAt = Instant.now();
-    }
 
     public Long getId() {
         return id;
@@ -95,7 +67,15 @@ public class DailyReview {
         return createdAt;
     }
 
+    public void setCreatedAt(Instant createdAt) {
+        this.createdAt = createdAt;
+    }
+
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    public void setUpdatedAt(Instant updatedAt) {
+        this.updatedAt = updatedAt;
     }
 }

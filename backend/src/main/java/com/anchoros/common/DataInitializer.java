@@ -1,17 +1,17 @@
 package com.anchoros.common;
 
 import com.anchoros.inbox.InboxService;
-import com.anchoros.inbox.KnowledgeNoteRepository;
+import com.anchoros.inbox.KnowledgeNoteMapper;
 import com.anchoros.inbox.ThoughtCategory;
-import com.anchoros.inbox.ThoughtRepository;
+import com.anchoros.inbox.ThoughtMapper;
 import com.anchoros.life.Habit;
-import com.anchoros.life.HabitRepository;
+import com.anchoros.life.HabitMapper;
 import com.anchoros.life.LifeService;
 import com.anchoros.mainline.*;
-import com.anchoros.pipeline.JobApplicationRepository;
+import com.anchoros.pipeline.JobApplicationMapper;
 import com.anchoros.pipeline.JobStage;
 import com.anchoros.pipeline.PipelineService;
-import com.anchoros.review.DailyReviewRepository;
+import com.anchoros.review.DailyReviewMapper;
 import com.anchoros.review.ReviewService;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Profile;
@@ -26,14 +26,14 @@ import java.time.LocalDate;
 @Profile("!test")
 public class DataInitializer implements CommandLineRunner {
 
-    private final MainlineGoalRepository goalRepository;
-    private final FocusTaskRepository taskRepository;
-    private final MilestoneRepository milestoneRepository;
-    private final ThoughtRepository thoughtRepository;
-    private final KnowledgeNoteRepository noteRepository;
-    private final JobApplicationRepository jobRepository;
-    private final HabitRepository habitRepository;
-    private final DailyReviewRepository reviewRepository;
+    private final MainlineGoalMapper goalMapper;
+    private final FocusTaskMapper taskMapper;
+    private final MilestoneMapper milestoneMapper;
+    private final ThoughtMapper thoughtMapper;
+    private final KnowledgeNoteMapper noteMapper;
+    private final JobApplicationMapper jobMapper;
+    private final HabitMapper habitMapper;
+    private final DailyReviewMapper reviewMapper;
 
     private final MainlineService mainlineService;
     private final InboxService inboxService;
@@ -42,28 +42,28 @@ public class DataInitializer implements CommandLineRunner {
     private final ReviewService reviewService;
 
     public DataInitializer(
-            MainlineGoalRepository goalRepository,
-            FocusTaskRepository taskRepository,
-            MilestoneRepository milestoneRepository,
-            ThoughtRepository thoughtRepository,
-            KnowledgeNoteRepository noteRepository,
-            JobApplicationRepository jobRepository,
-            HabitRepository habitRepository,
-            DailyReviewRepository reviewRepository,
+            MainlineGoalMapper goalMapper,
+            FocusTaskMapper taskMapper,
+            MilestoneMapper milestoneMapper,
+            ThoughtMapper thoughtMapper,
+            KnowledgeNoteMapper noteMapper,
+            JobApplicationMapper jobMapper,
+            HabitMapper habitMapper,
+            DailyReviewMapper reviewMapper,
             MainlineService mainlineService,
             InboxService inboxService,
             PipelineService pipelineService,
             LifeService lifeService,
             ReviewService reviewService
     ) {
-        this.goalRepository = goalRepository;
-        this.taskRepository = taskRepository;
-        this.milestoneRepository = milestoneRepository;
-        this.thoughtRepository = thoughtRepository;
-        this.noteRepository = noteRepository;
-        this.jobRepository = jobRepository;
-        this.habitRepository = habitRepository;
-        this.reviewRepository = reviewRepository;
+        this.goalMapper = goalMapper;
+        this.taskMapper = taskMapper;
+        this.milestoneMapper = milestoneMapper;
+        this.thoughtMapper = thoughtMapper;
+        this.noteMapper = noteMapper;
+        this.jobMapper = jobMapper;
+        this.habitMapper = habitMapper;
+        this.reviewMapper = reviewMapper;
         this.mainlineService = mainlineService;
         this.inboxService = inboxService;
         this.pipelineService = pipelineService;
@@ -75,18 +75,17 @@ public class DataInitializer implements CommandLineRunner {
     public void run(String... args) {
         LocalDate today = LocalDate.now();
 
-        if (goalRepository.count() == 0) {
-            MainlineGoal goal = mainlineService.getOrCreateActiveGoal();
+        if (goalMapper.selectCount(null) == 0) {
+            mainlineService.getOrCreateActiveGoal();
             mainlineService.updateActiveGoal(
                     "拿下下一份 Java 后端核心开发 Offer",
                     "未来 3 周冻结副业与新语言焦虑，每天只推进 1~3 件求职最小动作，其余想法统一停放至停车场。",
                     today.minusDays(17),
                     today.plusDays(23)
             );
-            assert goal != null;
         }
 
-        if (taskRepository.count() == 0) {
+        if (taskMapper.selectCount(null) == 0) {
             FocusTask t1 = mainlineService.createTask(
                     "用量化数据重写简历中「订单风控链路」核心项目",
                     "完成标准：输出 3 条包含 QPS 与耗时优化数据的项目成果句",
@@ -117,7 +116,7 @@ public class DataInitializer implements CommandLineRunner {
             );
         }
 
-        if (milestoneRepository.count() == 0) {
+        if (milestoneMapper.selectCount(null) == 0) {
             Milestone m1 = mainlineService.createMilestone("M1", "简历重构与核心项目量化打磨", "阶段一", 0);
             MilestoneStep s1 = mainlineService.addStep(m1.getId(), "提炼近 3 年最具技术深度的 2 个核心业务系统");
             mainlineService.toggleStep(s1.getId());
@@ -143,14 +142,14 @@ public class DataInitializer implements CommandLineRunner {
             mainlineService.addStep(m4.getId(), "横向对比技术成长、业务前景与薪资总包");
         }
 
-        if (thoughtRepository.count() == 0) {
+        if (thoughtMapper.selectCount(null) == 0) {
             inboxService.createThought("看到有人用 Rust 重写命令行工具，有点手痒想学——先停在停车场，拿到 Offer 后再安排。", ThoughtCategory.IDEA);
             inboxService.createThought("AnchorOS 原型同步进代码后，持续打磨日常使用体验。", ThoughtCategory.WORK);
             inboxService.createThought("收到一家拒绝通知时有点心慌，深呼吸提醒自己：筛选掉不匹配不等于否定积累。", ThoughtCategory.MOOD);
             inboxService.createThought("周末送洗冬季外套，顺便补一袋浅烘挂耳咖啡。", ThoughtCategory.LIFE);
         }
 
-        if (noteRepository.count() == 0) {
+        if (noteMapper.selectCount(null) == 0) {
             inboxService.createNote(
                     "Redis 与 MySQL 缓存一致性口述框架",
                     "Java 面试",
@@ -168,7 +167,7 @@ public class DataInitializer implements CommandLineRunner {
             );
         }
 
-        if (jobRepository.count() == 0) {
+        if (jobMapper.selectCount(null) == 0) {
             pipelineService.create("美团 · 核心本地商业", "高级 Java 后端开发", JobStage.INTERVIEW, 92, "32-45k · 15.5薪",
                     "准备二面系统设计与并发压测追问",
                     "一面整体顺畅，项目量化成果获得认可；缓存一致性边界追问较深，需补强 Canal 异常幂等细节。");
@@ -189,14 +188,13 @@ public class DataInitializer implements CommandLineRunner {
                     "团队氛围稳定，拿到意向后心理压力明显减轻。");
         }
 
-        if (habitRepository.count() == 0) {
+        if (habitMapper.selectCount(null) == 0) {
             Habit h1 = lifeService.createHabit("23:30 前入睡", "作息", true);
             Habit h2 = lifeService.createHabit("运动 30 分钟", "精力", false);
             Habit h3 = lifeService.createHabit("饮水 ≥ 1.8L", "基础", true);
             Habit h4 = lifeService.createHabit("午休 20 分钟", "恢复", true);
             Habit h5 = lifeService.createHabit("阅读 20 分钟", "滋养", false);
 
-            // 近几天温和打卡引导数据
             for (int d : new int[]{6, 5, 3, 2, 1}) lifeService.toggleCheckin(h1.getId(), today.minusDays(d));
             for (int d : new int[]{6, 4, 2, 1}) lifeService.toggleCheckin(h2.getId(), today.minusDays(d));
             for (int d : new int[]{6, 5, 4, 3, 1}) lifeService.toggleCheckin(h3.getId(), today.minusDays(d));
@@ -204,7 +202,7 @@ public class DataInitializer implements CommandLineRunner {
             for (int d : new int[]{6, 3, 2, 1}) lifeService.toggleCheckin(h5.getId(), today.minusDays(d));
         }
 
-        if (reviewRepository.count() == 0) {
+        if (reviewMapper.selectCount(null) == 0) {
             reviewService.saveOrUpdate(today.minusDays(6), 3, "完成第一场正式一面并拿到反馈清单。", "面完略紧绷，复盘耗时稍久。");
             reviewService.saveOrUpdate(today.minusDays(5), 2, "补齐 MySQL 锁机制薄弱点。", "前一晚晚睡导致次日精力偏低。");
             reviewService.saveOrUpdate(today.minusDays(4), 4, "早睡后状态回升，精准投递 6 家高匹配岗位。", "几乎无岔路。");

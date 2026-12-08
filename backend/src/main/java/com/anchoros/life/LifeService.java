@@ -1,9 +1,11 @@
 package com.anchoros.life;
 
 import com.anchoros.common.ResourceNotFoundException;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -11,12 +13,12 @@ import java.util.stream.Collectors;
 @Service
 public class LifeService {
 
-    private final HabitRepository habitRepository;
-    private final HabitCheckinRepository checkinRepository;
+    private final HabitMapper habitMapper;
+    private final HabitCheckinMapper checkinMapper;
 
-    public LifeService(HabitRepository habitRepository, HabitCheckinRepository checkinRepository) {
-        this.habitRepository = habitRepository;
-        this.checkinRepository = checkinRepository;
+    public LifeService(HabitMapper habitMapper, HabitCheckinMapper checkinMapper) {
+        this.habitMapper = habitMapper;
+        this.checkinMapper = checkinMapper;
     }
 
     public record HabitRow(
@@ -42,8 +44,16 @@ public class LifeService {
             dates.add(start.plusDays(i));
         }
 
-        List<Habit> habits = habitRepository.findAllByOrderBySortOrderAscIdAsc();
-        Map<Long, Set<LocalDate>> checkMap = checkinRepository.findByCheckinDateBetween(start, today)
+        List<Habit> habits = habitMapper.selectList(
+                Wrappers.<Habit>lambdaQuery()
+                        .orderByAsc(Habit::getSortOrder)
+                        .orderByAsc(Habit::getId)
+        );
+        Map<Long, Set<LocalDate>> checkMap = checkinMapper.selectList(
+                        Wrappers.<HabitCheckin>lambdaQuery()
+                                .ge(HabitCheckin::getCheckinDate, start)
+                                .le(HabitCheckin::getCheckinDate, today)
+                )
                 .stream()
                 .collect(Collectors.groupingBy(
                         HabitCheckin::getHabitId,
@@ -63,42 +73,50 @@ public class LifeService {
 
     @Transactional
     public Habit createHabit(String name, String tag, boolean checkToday) {
-        List<Habit> existing = habitRepository.findAllByOrderBySortOrderAscIdAsc();
+        long existingCount = habitMapper.selectCount(null);
         Habit habit = new Habit();
         habit.setName(name.trim());
         habit.setTag(tag != null && !tag.isBlank() ? tag.trim() : "习惯");
-        habit.setSortOrder(existing.size());
-        Habit saved = habitRepository.save(habit);
+        habit.setSortOrder((int) existingCount);
+        habit.setCreatedAt(Instant.now());
+        habitMapper.insert(habit);
         if (checkToday) {
-            toggleCheckin(saved.getId(), LocalDate.now());
+            toggleCheckin(habit.getId(), LocalDate.now());
         }
-        return saved;
+        return habit;
     }
 
     @Transactional
     public boolean toggleCheckin(Long habitId, LocalDate date) {
-        if (!habitRepository.existsById(habitId)) {
+        if (habitMapper.selectById(habitId) == null) {
             throw new ResourceNotFoundException("未找到习惯项: " + habitId);
         }
         LocalDate target = date != null ? date : LocalDate.now();
-        Optional<HabitCheckin> existing = checkinRepository.findByHabitIdAndCheckinDate(habitId, target);
-        if (existing.isPresent()) {
-            checkinRepository.delete(existing.get());
+        HabitCheckin existing = checkinMapper.selectOne(
+                Wrappers.<HabitCheckin>lambdaQuery()
+                        .eq(HabitCheckin::getHabitId, habitId)
+                        .eq(HabitCheckin::getCheckinDate, target)
+        );
+        if (existing != null) {
+            checkinMapper.deleteById(existing.getId());
             return false;
         }
         HabitCheckin checkin = new HabitCheckin();
         checkin.setHabitId(habitId);
         checkin.setCheckinDate(target);
-        checkinRepository.save(checkin);
+        checkin.setCreatedAt(Instant.now());
+        checkinMapper.insert(checkin);
         return true;
     }
 
     @Transactional
     public void deleteHabit(Long habitId) {
-        if (!habitRepository.existsById(habitId)) {
+        if (habitMapper.selectById(habitId) == null) {
             throw new ResourceNotFoundException("未找到习惯项: " + habitId);
         }
-        checkinRepository.deleteByHabitId(habitId);
-        habitRepository.deleteById(habitId);
+        checkinMapper.delete(
+                Wrappers.<HabitCheckin>lambdaQuery().eq(HabitCheckin::getHabitId, habitId)
+        );
+        habitMapper.deleteById(habitId);
     }
 }

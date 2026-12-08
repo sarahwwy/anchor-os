@@ -17,8 +17,8 @@ AnchorOS 是一个按领域演进的全维度个人管理控制台（**今日中
 
 ## 技术栈
 
-* **后端**：Java 21 + Spring Boot 3.3.5 + Spring Data JPA + H2 本地文件数据库（数据持久化在 `backend/data/anchoros.mv.db`，后续切换 MySQL 仅需在 `application.yml` 替换数据源配置）
-* **前端**：Vue 3 + Vite + 原生 CSS（纯净白极简效率设计系统，支持清朗蓝 / 暖煦橙双主色与浅色 / 深色模式）
+* **后端**：Java 21 + Spring Boot 3.3.5 + **MyBatis-Plus 3.5.9** + H2 本地文件数据库（开启 `MODE=MySQL` + 显式 `schema.sql` 建表，数据持久化在 `backend/data/anchoros.mv.db`，后续切换 MySQL 仅需在 `application.yml` 替换数据源配置）
+* **前端**：Vue 3 + Vite + **Naive UI**（纯净白极简效率设计系统，支持清朗蓝 / 暖煦橙双主色与浅色 / 深色模式）
 
 ---
 
