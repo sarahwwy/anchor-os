@@ -25,6 +25,7 @@ public class HealthService {
     private final MedicationPlanMapper medPlanMapper;
     private final MedicationLogMapper medLogMapper;
     private final MedicationStockLogMapper medStockLogMapper;
+    private final HealthIndicatorMapper indicatorMapper;
 
     public HealthService(
             HealthProfileMapper profileMapper,
@@ -33,7 +34,8 @@ public class HealthService {
             WorkoutLogMapper workoutMapper,
             MedicationPlanMapper medPlanMapper,
             MedicationLogMapper medLogMapper,
-            MedicationStockLogMapper medStockLogMapper
+            MedicationStockLogMapper medStockLogMapper,
+            HealthIndicatorMapper indicatorMapper
     ) {
         this.profileMapper = profileMapper;
         this.caseMapper = caseMapper;
@@ -42,6 +44,7 @@ public class HealthService {
         this.medPlanMapper = medPlanMapper;
         this.medLogMapper = medLogMapper;
         this.medStockLogMapper = medStockLogMapper;
+        this.indicatorMapper = indicatorMapper;
     }
 
     public record MedicalCaseDetail(
@@ -281,6 +284,9 @@ public class HealthService {
             r.setCaseId(null);
             medicalMapper.updateById(r);
         }
+        indicatorMapper.update(null, Wrappers.<HealthIndicator>lambdaUpdate()
+                .eq(HealthIndicator::getCaseId, id)
+                .set(HealthIndicator::getCaseId, null));
     }
 
     // ==================== 看病就医与体检档案 ====================
@@ -422,6 +428,9 @@ public class HealthService {
             plan.setMedicalRecordId(null);
             medPlanMapper.updateById(plan);
         }
+        indicatorMapper.update(null, Wrappers.<HealthIndicator>lambdaUpdate()
+                .eq(HealthIndicator::getRecordId, id)
+                .set(HealthIndicator::getRecordId, null));
     }
 
     // ==================== 结构化处方用药与每日服药打卡 ====================

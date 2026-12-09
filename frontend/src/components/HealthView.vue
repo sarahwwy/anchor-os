@@ -19,6 +19,7 @@ import {
 import { api } from '../api/client'
 import { ledgerApi } from '../api/ledger'
 import MedicationStockWidget from './MedicationStockWidget.vue'
+import HealthIndicatorView from './HealthIndicatorView.vue'
 
 const props = defineProps({
   initialTab: { type: String, default: '' },
@@ -743,10 +744,11 @@ function submitWorkout() {
 
     <!-- 域内 4 标签切换：病程流水线 / 全部就诊 / 用药与吃法 / 运动与体征 -->
     <div class="flex-between" style="flex-wrap: wrap; gap: 10px">
-      <NTabs v-model:value="activeTab" type="segment" size="small" style="width: 580px; max-width: 100%">
+      <NTabs v-model:value="activeTab" type="segment" size="small" style="width: 680px; max-width: 100%">
         <NTab name="cases">病程流水线 ({{ medicalCases.length }})</NTab>
         <NTab name="medical">全部就诊 ({{ medicalRecords.length }})</NTab>
         <NTab name="medications">用药与吃法 ({{ activeMedications.length }})</NTab>
+        <NTab name="indicators">指标趋势</NTab>
         <NTab name="workouts">运动与体征 ({{ workouts.length }})</NTab>
       </NTabs>
 
@@ -1349,6 +1351,9 @@ function submitWorkout() {
         </div>
       </NCard>
     </template>
+
+    <!-- Tab 4: 体检指标趋势 -->
+    <HealthIndicatorView v-else-if="activeTab === 'indicators'" />
 
     <!-- ==================== Tab 4: 运动与体征记录 ==================== -->
     <template v-else>

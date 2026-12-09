@@ -57,6 +57,8 @@ public class ButlerService {
     private final ButlerAlertMapper alertMapper;
     private final LedgerBudgetAndReportService ledgerBudgetService;
     private final MedicationPlanMapper medPlanMapper;
+    private final HealthIndicatorMapper indicatorMapper;
+    private final HealthIndicatorService indicatorService;
 
     public ButlerService(
             MainlineService mainlineService,
@@ -76,7 +78,9 @@ public class ButlerService {
             ImportantPersonMapper personMapper,
             ButlerAlertMapper alertMapper,
             LedgerBudgetAndReportService ledgerBudgetService,
-            MedicationPlanMapper medPlanMapper
+            MedicationPlanMapper medPlanMapper,
+            HealthIndicatorMapper indicatorMapper,
+            HealthIndicatorService indicatorService
     ) {
         this.mainlineService = mainlineService;
         this.taskMapper = taskMapper;
@@ -96,6 +100,8 @@ public class ButlerService {
         this.alertMapper = alertMapper;
         this.ledgerBudgetService = ledgerBudgetService;
         this.medPlanMapper = medPlanMapper;
+        this.indicatorMapper = indicatorMapper;
+        this.indicatorService = indicatorService;
     }
 
     public record DailyBriefing(
@@ -459,6 +465,34 @@ public class ButlerService {
                     "订阅扣款待确认：" + s.getName(),
                     "扣款日 " + s.getNextBillingDate() + "，金额 ¥" + s.getAmount() + "，可在订阅清单一键确认记账。",
                     "finance");
+        }
+
+        // 规则 16 (V3.7)：体检指标最近一次异常且 30 天内无复查记录提醒
+        List<HealthIndicator> allIndicators = indicatorMapper.selectList(
+                new LambdaQueryWrapper<HealthIndicator>()
+                        .orderByDesc(HealthIndicator::getMeasureDate)
+                        .orderByDesc(HealthIndicator::getId));
+        if (!allIndicators.isEmpty()) {
+            Map<String, IndicatorDefinition> defMap = indicatorService.loadDefMap();
+            Map<String, HealthIndicator> latestByCode = new LinkedHashMap<>();
+            for (HealthIndicator hi : allIndicators) {
+                latestByCode.putIfAbsent(hi.getIndicatorCode(), hi);
+            }
+            for (HealthIndicator latest : latestByCode.values()) {
+                IndicatorDefinition def = defMap.get(latest.getIndicatorCode());
+                String abn = indicatorService.computeAbnormal(latest, def);
+                if (("HIGH".equals(abn) || "LOW".equals(abn))
+                        && !latest.getMeasureDate().isAfter(today.minusDays(30))) {
+                    String name = def != null ? def.getName() : latest.getIndicatorCode();
+                    String tag = "HIGH".equals(abn) ? "偏高" : "偏低";
+                    upsertAlert("IND_RECHECK_" + latest.getIndicatorCode() + "_" + latest.getMeasureDate(),
+                            "WARNING", "HEALTH",
+                            "指标异常待复查：" + name + "（" + tag + "）",
+                            "上次测量于 " + latest.getMeasureDate() + "（" + latest.getMeasureValue()
+                                    + (latest.getUnit() != null ? " " + latest.getUnit() : "") + "），已超过 30 天未复查。",
+                            "health");
+                }
+            }
         }
 
         return listActiveAlerts();

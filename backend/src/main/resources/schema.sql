@@ -461,6 +461,42 @@ CREATE TABLE IF NOT EXISTS ledger_import_rules (
     created_at TIMESTAMP NOT NULL
 );
 
+-- V3.7: 体检指标结构化与趋势
+CREATE TABLE IF NOT EXISTS indicator_definitions (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    code VARCHAR(40) NOT NULL UNIQUE,
+    name VARCHAR(60) NOT NULL,
+    unit VARCHAR(20),
+    category VARCHAR(20) NOT NULL,
+    default_ref_low DECIMAL(12,3) NULL,
+    default_ref_high DECIMAL(12,3) NULL,
+    builtin BOOLEAN NOT NULL DEFAULT FALSE,
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS health_indicators (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    indicator_code VARCHAR(40) NOT NULL,
+    measure_value DECIMAL(12,3) NOT NULL,
+    unit VARCHAR(20),
+    measure_date DATE NOT NULL,
+    ref_low DECIMAL(12,3) NULL,
+    ref_high DECIMAL(12,3) NULL,
+    record_id BIGINT NULL,
+    case_id BIGINT NULL,
+    source VARCHAR(16) NOT NULL DEFAULT 'MANUAL',
+    batch_label VARCHAR(60) NULL,
+    notes VARCHAR(300),
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_hi_code ON health_indicators (indicator_code);
+CREATE INDEX IF NOT EXISTS idx_hi_date ON health_indicators (measure_date);
+CREATE INDEX IF NOT EXISTS idx_hi_record ON health_indicators (record_id);
+CREATE INDEX IF NOT EXISTS idx_hi_case ON health_indicators (case_id);
+
+
 
 
 
