@@ -9,6 +9,7 @@ import com.anchoros.health.*;
 import com.anchoros.inbox.Thought;
 import com.anchoros.inbox.ThoughtMapper;
 import com.anchoros.inbox.ThoughtStatus;
+import com.anchoros.ledger.LedgerBudgetAndReportService;
 import com.anchoros.life.*;
 import com.anchoros.mainline.*;
 import com.anchoros.reminder.PersonalReminder;
@@ -21,6 +22,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -53,6 +55,7 @@ public class ButlerService {
     private final PersonalDocumentMapper documentMapper;
     private final ImportantPersonMapper personMapper;
     private final ButlerAlertMapper alertMapper;
+    private final LedgerBudgetAndReportService ledgerBudgetService;
 
     public ButlerService(
             MainlineService mainlineService,
@@ -70,7 +73,8 @@ public class ButlerService {
             DailyReviewMapper reviewMapper,
             PersonalDocumentMapper documentMapper,
             ImportantPersonMapper personMapper,
-            ButlerAlertMapper alertMapper
+            ButlerAlertMapper alertMapper,
+            LedgerBudgetAndReportService ledgerBudgetService
     ) {
         this.mainlineService = mainlineService;
         this.taskMapper = taskMapper;
@@ -88,6 +92,7 @@ public class ButlerService {
         this.documentMapper = documentMapper;
         this.personMapper = personMapper;
         this.alertMapper = alertMapper;
+        this.ledgerBudgetService = ledgerBudgetService;
     }
 
     public record DailyBriefing(
@@ -379,7 +384,44 @@ public class ButlerService {
             }
         }
 
+        // 规则 12 (V3.6)：月度总预算与分类预算 80% / 100% 预警（按月幂等去重）
+        String curBudgetMonth = YearMonth.from(today).toString();
+        Map<String, Object> budgetData = ledgerBudgetService.getBudgets(curBudgetMonth);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> totalBudget = (Map<String, Object>) budgetData.get("totalBudget");
+        checkBudgetAlert(curBudgetMonth, 0L, "本月总预算", totalBudget);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> catBudgets = (List<Map<String, Object>>) budgetData.get("categories");
+        if (catBudgets != null) {
+            for (Map<String, Object> cb : catBudgets) {
+                Long cid = ((Number) cb.get("categoryId")).longValue();
+                String cname = String.valueOf(cb.get("categoryName"));
+                checkBudgetAlert(curBudgetMonth, cid, "「" + cname + "」预算", cb);
+            }
+        }
+
         return listActiveAlerts();
+    }
+
+    private void checkBudgetAlert(String month, long categoryId, String label, Map<String, Object> progress) {
+        if (progress == null || progress.get("amount") == null) return;
+        String status = String.valueOf(progress.get("status"));
+        Object spent = progress.get("spent");
+        Object amount = progress.get("amount");
+        Object percent = progress.get("percent");
+        if ("EXCEEDED".equals(status)) {
+            upsertAlert("BUDGET_100_" + month + "_" + categoryId,
+                    "URGENT", "FINANCE",
+                    label + "已超支（" + percent + "%）",
+                    month + " 已支出 ¥" + spent + "，超出预算 ¥" + amount + "。",
+                    "finance");
+        } else if ("WARNING".equals(status)) {
+            upsertAlert("BUDGET_80_" + month + "_" + categoryId,
+                    "WARNING", "FINANCE",
+                    label + "已使用 " + percent + "%",
+                    month + " 已支出 ¥" + spent + " / 预算 ¥" + amount + "，注意控制后续开销。",
+                    "finance");
+        }
     }
 
     @Transactional(readOnly = true)

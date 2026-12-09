@@ -2,6 +2,9 @@ package com.anchoros.ledger;
 
 import com.anchoros.common.ApiResponse;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
@@ -14,9 +17,11 @@ import java.util.Map;
 public class LedgerController {
 
     private final LedgerService ledgerService;
+    private final LedgerBudgetAndReportService budgetAndReportService;
 
-    public LedgerController(LedgerService ledgerService) {
+    public LedgerController(LedgerService ledgerService, LedgerBudgetAndReportService budgetAndReportService) {
         this.ledgerService = ledgerService;
+        this.budgetAndReportService = budgetAndReportService;
     }
 
     @GetMapping("/accounts")
@@ -112,5 +117,47 @@ public class LedgerController {
     @GetMapping("/recent")
     public ApiResponse<Map<String, Object>> recentUsed() {
         return ApiResponse.ok(ledgerService.recentUsed());
+    }
+
+    // ==================== 预算与报表 ====================
+
+    @GetMapping("/budgets")
+    public ApiResponse<Map<String, Object>> getBudgets(@RequestParam(required = false) String month) {
+        return ApiResponse.ok(budgetAndReportService.getBudgets(month));
+    }
+
+    @PutMapping("/budgets")
+    public ApiResponse<Map<String, Object>> saveBudgets(
+            @RequestBody LedgerBudgetAndReportService.SaveBudgetsRequest req
+    ) {
+        return ApiResponse.ok(budgetAndReportService.saveBudgets(req));
+    }
+
+    @PostMapping("/budgets/copy")
+    public ApiResponse<Map<String, Object>> copyBudgets(
+            @RequestParam String from,
+            @RequestParam String to
+    ) {
+        return ApiResponse.ok(budgetAndReportService.copyBudgets(from, to));
+    }
+
+    @GetMapping("/reports/monthly")
+    public ApiResponse<Map<String, Object>> monthlyReport(@RequestParam(required = false) String month) {
+        return ApiResponse.ok(budgetAndReportService.monthlyReport(month));
+    }
+
+    @GetMapping("/reports/trend")
+    public ApiResponse<List<Map<String, Object>>> trendReport(@RequestParam(defaultValue = "12") int months) {
+        return ApiResponse.ok(budgetAndReportService.trendReport(months));
+    }
+
+    @GetMapping("/reports/export")
+    public ResponseEntity<byte[]> exportCsv(@RequestParam(required = false) Integer year) {
+        int y = year != null ? year : LocalDate.now().getYear();
+        byte[] csv = budgetAndReportService.exportAnnualCsv(y);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"anchoros-ledger-" + y + ".csv\"")
+                .contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))
+                .body(csv);
     }
 }

@@ -71,4 +71,31 @@ export const ledgerApi = {
   recentUsed() {
     return request('/api/ledger/recent')
   },
+
+  // 预算与报表
+  getBudgets(month) {
+    const q = month ? `?month=${encodeURIComponent(month)}` : ''
+    return request(`/api/ledger/budgets${q}`)
+  },
+  saveBudgets(data) {
+    return request('/api/ledger/budgets', {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    })
+  },
+  copyBudgets(from, to) {
+    return request(`/api/ledger/budgets/copy?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`, {
+      method: 'POST',
+    })
+  },
+  monthlyReport(month) {
+    const q = month ? `?month=${encodeURIComponent(month)}` : ''
+    return request(`/api/ledger/reports/monthly${q}`)
+  },
+  trendReport(months = 12) {
+    return request(`/api/ledger/reports/trend?months=${months}`)
+  },
+  exportCsvUrl(year) {
+    return `/api/ledger/reports/export?year=${encodeURIComponent(year)}`
+  },
 }

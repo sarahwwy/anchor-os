@@ -424,6 +424,17 @@ CREATE INDEX IF NOT EXISTS idx_ledger_entries_account ON ledger_entries (account
 CREATE INDEX IF NOT EXISTS idx_ledger_entries_category ON ledger_entries (category_id);
 CREATE INDEX IF NOT EXISTS idx_ledger_entries_batch ON ledger_entries (import_batch_no);
 
+CREATE TABLE IF NOT EXISTS ledger_budgets (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    budget_month VARCHAR(7) NOT NULL,
+    category_id BIGINT NOT NULL DEFAULT 0,
+    amount DECIMAL(14,2) NOT NULL,
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL,
+    CONSTRAINT uk_ledger_budget UNIQUE (budget_month, category_id)
+);
+
+
 
 
 

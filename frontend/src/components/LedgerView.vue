@@ -18,8 +18,10 @@ import {
 } from 'naive-ui'
 import { ledgerApi } from '../api/ledger'
 import { api } from '../api/client'
+import LedgerBudgetReportPanel from './LedgerBudgetReportPanel.vue'
 
 const message = useMessage()
+const viewMode = ref('entries') // entries | report
 
 const loading = ref(false)
 const accounts = ref([])
@@ -359,10 +361,29 @@ function filterByAccount(id) {
   filterPage.value = 1
   loadEntries()
 }
+
+function onDrillCategory({ month, categoryId }) {
+  filterMonth.value = month
+  filterType.value = 'EXPENSE'
+  filterCategoryId.value = categoryId
+  filterPage.value = 1
+  viewMode.value = 'entries'
+  loadEntries()
+}
 </script>
 
 <template>
   <div class="ledger-wrap">
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px">
+      <NTabs v-model:value="viewMode" type="segment" size="small" style="width: 240px">
+        <NTab name="entries">流水明细</NTab>
+        <NTab name="report">预算与报表</NTab>
+      </NTabs>
+    </div>
+
+    <LedgerBudgetReportPanel v-if="viewMode === 'report'" @drill-category="onDrillCategory" />
+
+    <template v-else>
     <!-- 顶部汇总条 -->
     <div class="ledger-summary-bar">
       <div class="ledger-kpis">
@@ -525,6 +546,7 @@ function filterByAccount(id) {
       </div>
     </div>
     <NEmpty v-else description="本月暂无流水，点击「+ 记一笔」开始记录" style="margin: 36px 0" />
+    </template>
 
     <!-- 记一笔 / 编辑流水弹窗 -->
     <NModal
