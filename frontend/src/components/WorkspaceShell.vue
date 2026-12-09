@@ -21,6 +21,7 @@ import {
 import { api } from '../api/client'
 import GlobalSearchPanel from './GlobalSearchPanel.vue'
 import CalendarView from './CalendarView.vue'
+import ButlerHomeView from './ButlerHomeView.vue'
 import HubView from './HubView.vue'
 import WorkView from './WorkView.vue'
 import HealthView from './HealthView.vue'
@@ -43,7 +44,7 @@ const message = useMessage()
 // ==================== Shell & Responsive State ====================
 const activeView = ref('hub')
 const workInitialTab = ref('milestones')
-const hubTab = ref('today')
+const hubTab = ref('butler')
 // 全局搜索跳转：各视图的目标标签页（先清空再赋值，保证重复跳转同一标签也能触发 watch）
 const viewTabs = ref({ health: '', finance: '', life: '', review: '' })
 const sidebarCollapsed = ref(false)
