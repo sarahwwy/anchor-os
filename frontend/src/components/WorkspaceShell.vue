@@ -1651,13 +1651,39 @@ onBeforeUnmount(() => {
               v-model:value="hubTab"
               type="segment"
               size="small"
-              style="width: 240px; max-width: 100%; margin-bottom: 12px"
+              style="width: 340px; max-width: 100%; margin-bottom: 12px"
             >
-              <NTab name="today">今日</NTab>
+              <NTab name="butler">✨ 个人管家</NTab>
+              <NTab name="today">今日看板</NTab>
               <NTab name="calendar">日历</NTab>
             </NTabs>
+            <ButlerHomeView
+              v-if="activeView === 'hub' && hubTab === 'butler'"
+              :goal="goal"
+              :tasks="tasks"
+              :habit-matrix="habitMatrix"
+              :today-review="todayReview"
+              :personal-reminders="personalReminders"
+              :medications="medications"
+              :butler-briefing="butlerBriefing"
+              :butler-patrolling="butlerPatrolling"
+              @navigate="switchView"
+              @butler-patrol="handleButlerPatrol"
+              @dismiss-butler-alert="handleDismissButlerAlert"
+              @open-evening-draft="handleOpenEveningDraft"
+              @save-evening-review="handleSaveReview"
+              @open-notify-settings="showNotifyModal = true"
+              @create-task="handleCreateTask"
+              @toggle-task="handleToggleTask"
+              @toggle-habit="handleToggleHabit"
+              @toggle-dose="handleToggleDose"
+              @complete-reminder="handleCompleteReminder"
+              @snooze-reminder="handleSnoozeReminder"
+              @quick-energy="handleQuickEnergy"
+              @executed="refreshAll"
+            />
             <CalendarView
-              v-if="activeView === 'hub' && hubTab === 'calendar'"
+              v-else-if="activeView === 'hub' && hubTab === 'calendar'"
               @navigate="navigateFromSearch"
             />
             <HubView
