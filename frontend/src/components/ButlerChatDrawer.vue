@@ -10,6 +10,7 @@ import {
   NSwitch,
   NTag,
   useMessage,
+  useThemeVars,
 } from 'naive-ui'
 import { api } from '../api/client'
 
@@ -20,6 +21,7 @@ const props = defineProps({
 const emit = defineEmits(['update:show', 'executed', 'navigate'])
 
 const message = useMessage()
+const themeVars = useThemeVars()
 const inputText = ref('')
 const sending = ref(false)
 const executingMap = ref({})
@@ -209,13 +211,29 @@ async function submitConfig() {
       </template>
 
       <!-- 快捷提问示例条 -->
-      <div style="display: flex; gap: 6px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 1px solid var(--line)">
+      <div
+        :style="{
+          display: 'flex',
+          gap: '6px',
+          flexWrap: 'wrap',
+          paddingBottom: '10px',
+          borderBottom: `1px solid ${themeVars.borderColor}`,
+        }"
+      >
         <button
           v-for="(q, idx) in starterPrompts"
           :key="idx"
           type="button"
-          class="panel-soft"
-          style="padding: 4px 10px; font-size: 12px; cursor: pointer; text-align: left; border: 1px solid var(--line)"
+          :style="{
+            padding: '5px 10px',
+            fontSize: '12px',
+            cursor: 'pointer',
+            textAlign: 'left',
+            borderRadius: '8px',
+            border: `1px solid ${themeVars.borderColor}`,
+            background: themeVars.actionColor,
+            color: themeVars.textColor2,
+          }"
           @click="sendMessage(q)"
         >
           {{ q }}
@@ -245,9 +263,9 @@ async function submitConfig() {
               fontSize: '13.5px',
               lineHeight: 1.6,
               whiteSpace: 'pre-wrap',
-              background: m.role === 'user' ? 'var(--brand)' : 'var(--bg-soft)',
-              color: m.role === 'user' ? '#ffffff' : 'var(--ink-1)',
-              border: m.role === 'user' ? 'none' : '1px solid var(--line)',
+              background: m.role === 'user' ? themeVars.primaryColor : themeVars.actionColor,
+              color: m.role === 'user' ? '#ffffff' : themeVars.textColor1,
+              border: m.role === 'user' ? 'none' : `1px solid ${themeVars.borderColor}`,
             }"
           >
             {{ m.text }}
@@ -261,8 +279,12 @@ async function submitConfig() {
             <div
               v-for="act in m.actions"
               :key="act.id"
-              class="panel-soft"
-              style="padding: 10px 12px; border: 1px solid var(--brand); background: var(--bg-surface)"
+              :style="{
+                padding: '10px 12px',
+                borderRadius: '10px',
+                border: `1px solid ${themeVars.primaryColor}`,
+                background: themeVars.cardColor,
+              }"
             >
               <div class="flex-between" style="gap: 8px; margin-bottom: 4px">
                 <div class="flex-row" style="gap: 6px">
