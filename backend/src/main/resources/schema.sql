@@ -454,6 +454,14 @@ CREATE TABLE IF NOT EXISTS medication_stock_logs (
 );
 CREATE INDEX IF NOT EXISTS idx_med_stock_plan ON medication_stock_logs (plan_id);
 
+CREATE TABLE IF NOT EXISTS ledger_import_rules (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    keyword VARCHAR(80) NOT NULL,
+    category_id BIGINT NOT NULL,
+    created_at TIMESTAMP NOT NULL
+);
+
+
 
 
 

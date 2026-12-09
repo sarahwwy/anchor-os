@@ -6,6 +6,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -18,10 +19,16 @@ public class LedgerController {
 
     private final LedgerService ledgerService;
     private final LedgerBudgetAndReportService budgetAndReportService;
+    private final WechatBillImportService wechatImportService;
 
-    public LedgerController(LedgerService ledgerService, LedgerBudgetAndReportService budgetAndReportService) {
+    public LedgerController(
+            LedgerService ledgerService,
+            LedgerBudgetAndReportService budgetAndReportService,
+            WechatBillImportService wechatImportService
+    ) {
         this.ledgerService = ledgerService;
         this.budgetAndReportService = budgetAndReportService;
+        this.wechatImportService = wechatImportService;
     }
 
     @GetMapping("/accounts")
@@ -159,5 +166,43 @@ public class LedgerController {
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"anchoros-ledger-" + y + ".csv\"")
                 .contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))
                 .body(csv);
+    }
+
+    // ==================== 微信账单导入 ====================
+
+    @PostMapping("/import/wechat/preview")
+    public ApiResponse<Map<String, Object>> previewWechat(@RequestParam("file") MultipartFile file) {
+        return ApiResponse.ok(wechatImportService.preview(file));
+    }
+
+    @PostMapping("/import/wechat/commit")
+    public ApiResponse<Map<String, Object>> commitWechat(
+            @RequestBody WechatBillImportService.CommitRequest req
+    ) {
+        return ApiResponse.ok(wechatImportService.commit(req));
+    }
+
+    @DeleteMapping("/import/batches/{batchNo}")
+    public ApiResponse<Map<String, Object>> rollbackBatch(@PathVariable String batchNo) {
+        int deleted = wechatImportService.rollbackBatch(batchNo);
+        return ApiResponse.ok(Map.of("batchNo", batchNo, "deletedCount", deleted));
+    }
+
+    @GetMapping("/import/rules")
+    public ApiResponse<List<LedgerImportRule>> listImportRules() {
+        return ApiResponse.ok(wechatImportService.listRules());
+    }
+
+    @PostMapping("/import/rules")
+    public ApiResponse<LedgerImportRule> createImportRule(@RequestBody Map<String, Object> body) {
+        String keyword = body.get("keyword") != null ? String.valueOf(body.get("keyword")) : null;
+        Long categoryId = body.get("categoryId") != null ? ((Number) body.get("categoryId")).longValue() : null;
+        return ApiResponse.ok(wechatImportService.createRule(keyword, categoryId));
+    }
+
+    @DeleteMapping("/import/rules/{id}")
+    public ApiResponse<Void> deleteImportRule(@PathVariable Long id) {
+        wechatImportService.deleteRule(id);
+        return ApiResponse.ok(null);
     }
 }

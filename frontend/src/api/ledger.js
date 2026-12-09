@@ -98,4 +98,33 @@ export const ledgerApi = {
   exportCsvUrl(year) {
     return `/api/ledger/reports/export?year=${encodeURIComponent(year)}`
   },
+
+  // 微信账单导入
+  async previewWechat(file) {
+    const fd = new FormData()
+    fd.append('file', file)
+    const res = await fetch('/api/ledger/import/wechat/preview', { method: 'POST', body: fd })
+    const payload = await res.json()
+    if (!res.ok || payload.code !== 0) {
+      throw new Error(payload?.message || '解析账单失败')
+    }
+    return payload.data
+  },
+  commitWechat(data) {
+    return request('/api/ledger/import/wechat/commit', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+  rollbackBatch(batchNo) {
+    return request(`/api/ledger/import/batches/${encodeURIComponent(batchNo)}`, {
+      method: 'DELETE',
+    })
+  },
+  listImportRules() {
+    return request('/api/ledger/import/rules')
+  },
+  deleteImportRule(id) {
+    return request(`/api/ledger/import/rules/${id}`, { method: 'DELETE' })
+  },
 }

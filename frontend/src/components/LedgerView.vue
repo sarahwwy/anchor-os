@@ -19,9 +19,11 @@ import {
 import { ledgerApi } from '../api/ledger'
 import { api } from '../api/client'
 import LedgerBudgetReportPanel from './LedgerBudgetReportPanel.vue'
+import WechatImportModal from './WechatImportModal.vue'
 
 const message = useMessage()
 const viewMode = ref('entries') // entries | report
+const importModalOpen = ref(false)
 
 const loading = ref(false)
 const accounts = ref([])
@@ -405,10 +407,18 @@ function onDrillCategory({ month, categoryId }) {
         </div>
       </div>
       <div class="ledger-actions">
+        <NButton size="small" @click="importModalOpen = true">导入微信账单</NButton>
         <NButton size="small" @click="openAccountModal">账户管理</NButton>
         <NButton type="primary" size="small" @click="openCreateEntry('EXPENSE')">+ 记一笔</NButton>
       </div>
     </div>
+
+    <WechatImportModal
+      v-model:show="importModalOpen"
+      :accounts="accounts"
+      :categories="categories"
+      @imported="refreshAll"
+    />
 
     <!-- 账户卡片条 -->
     <div v-if="accounts.length" class="account-strip">
