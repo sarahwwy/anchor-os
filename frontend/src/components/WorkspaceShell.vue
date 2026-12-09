@@ -16,6 +16,7 @@ import {
   useMessage,
 } from 'naive-ui'
 import { api } from '../api/client'
+import { authApi } from '../api/auth'
 import GlobalSearchPanel from './GlobalSearchPanel.vue'
 import CalendarView from './CalendarView.vue'
 import ButlerHomeView from './ButlerHomeView.vue'
@@ -31,6 +32,8 @@ import ReminderDrawer from './ReminderDrawer.vue'
 import NotificationSettingsModal from './NotificationSettingsModal.vue'
 import ButlerRulesModal from './ButlerRulesModal.vue'
 import ButlerChatDrawer from './ButlerChatDrawer.vue'
+import AuthModal from './AuthModal.vue'
+import AdminUsersModal from './AdminUsersModal.vue'
 
 const props = defineProps({
   theme: { type: String, required: true },
@@ -40,6 +43,14 @@ const props = defineProps({
 const emit = defineEmits(['toggle-theme', 'set-accent'])
 
 const message = useMessage()
+
+// ==================== Auth & Multi-User State (Stage C) ====================
+const currentUser = ref(null)
+const authRequired = ref(false)
+const allowRegister = ref(true)
+const showAuthModal = ref(false)
+const authModalMode = ref('login')
+const showAdminUsersModal = ref(false)
 
 // ==================== Shell & Responsive State ====================
 const activeView = ref('hub')
@@ -1391,17 +1402,64 @@ function onGlobalKeydown(e) {
   }
 }
 
+function openAuthModal(mode = 'login') {
+  authModalMode.value = mode
+  showAuthModal.value = true
+}
+
+async function initAuthAndLoad() {
+  try {
+    const mode = await authApi.getMode()
+    authRequired.value = !!mode?.authRequired
+    allowRegister.value = mode?.allowRegister !== false
+    currentUser.value = mode?.currentUser || null
+    if (authRequired.value && !currentUser.value) {
+      loading.value = false
+      openAuthModal('login')
+      return
+    }
+  } catch {
+    // Fallback gracefully to default local mode
+  }
+  await loadAll()
+}
+
+async function handleAuthenticated(user) {
+  currentUser.value = user
+  await loadAll()
+}
+
+async function handleLogout() {
+  authApi.clearToken()
+  currentUser.value = null
+  message.info(authRequired.value ? '已退出登录，请重新登录' : '已退出账号，切换回本地默认空间')
+  if (authRequired.value) {
+    openAuthModal('login')
+  } else {
+    await loadAll()
+  }
+}
+
+function onAuthRequiredEvent() {
+  currentUser.value = null
+  if (!showAuthModal.value) {
+    openAuthModal('login')
+  }
+}
+
 onMounted(() => {
   updateViewport()
   window.addEventListener('resize', updateViewport)
   window.addEventListener('keydown', onGlobalKeydown)
-  loadAll()
+  window.addEventListener('anchoros:auth-required', onAuthRequiredEvent)
+  initAuthAndLoad()
 })
 
 onBeforeUnmount(() => {
   stopTimerInterval()
   window.removeEventListener('resize', updateViewport)
   window.removeEventListener('keydown', onGlobalKeydown)
+  window.removeEventListener('anchoros:auth-required', onAuthRequiredEvent)
 })
 </script>
 
@@ -1630,6 +1688,8 @@ onBeforeUnmount(() => {
               :summary="summary"
               :goal="goal"
               :latest-net-worth-label="latestNetWorthLabel"
+              :current-user="currentUser"
+              :auth-required="authRequired"
               @toggle-theme="handleToggleTheme"
               @set-accent="handleSetAccent"
               @open-notify-settings="showNotifyModal = true"
@@ -1637,6 +1697,10 @@ onBeforeUnmount(() => {
               @open-butler-chat="showButlerChat = true"
               @open-module="openModule"
               @open-goal-modal="openGoalModal"
+              @open-auth="(m) => openAuthModal(m || 'login')"
+              @open-change-password="openAuthModal('password')"
+              @logout="handleLogout"
+              @open-admin-users="showAdminUsersModal = true"
             />
 
             <HubView
@@ -2002,6 +2066,18 @@ onBeforeUnmount(() => {
       @executed="loadAll"
       @navigate="openModule"
     />
+
+    <!-- 多用户登录 / 注册 / 修改密码弹窗 (Stage C) -->
+    <AuthModal
+      v-model:show="showAuthModal"
+      :mode="authModalMode"
+      :allow-register="allowRegister"
+      :required="authRequired && !currentUser"
+      @authenticated="handleAuthenticated"
+    />
+
+    <!-- 管理员用户与角色管理弹窗 (Stage C) -->
+    <AdminUsersModal v-model:show="showAdminUsersModal" />
   </div>
 </template>
 

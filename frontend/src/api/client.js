@@ -3,13 +3,33 @@
  * 开发模式通过 Vite 代理转发到 Spring Boot (http://localhost:8080)。
  */
 
+export const AUTH_TOKEN_KEY = 'anchoros-token'
+
+export function getAuthToken() {
+  try {
+    return localStorage.getItem(AUTH_TOKEN_KEY) || ''
+  } catch {
+    return ''
+  }
+}
+
+export function setAuthToken(token) {
+  try {
+    if (token) localStorage.setItem(AUTH_TOKEN_KEY, token)
+    else localStorage.removeItem(AUTH_TOKEN_KEY)
+  } catch {}
+}
+
 export async function request(path, options = {}) {
+  const token = getAuthToken()
+  const authHeader = token ? { Authorization: `Bearer ${token}` } : {}
   const res = await fetch(path, {
+    ...options,
     headers: {
       'Content-Type': 'application/json',
+      ...authHeader,
       ...(options.headers || {}),
     },
-    ...options,
   })
 
   let payload = null
@@ -17,6 +37,11 @@ export async function request(path, options = {}) {
     payload = await res.json()
   } catch {
     throw new Error(`接口响应异常 (HTTP ${res.status})`)
+  }
+
+  if (res.status === 401) {
+    if (token) setAuthToken('')
+    window.dispatchEvent(new CustomEvent('anchoros:auth-required', { detail: payload?.message || '请先登录' }))
   }
 
   if (!res.ok || (payload && payload.code !== 0)) {

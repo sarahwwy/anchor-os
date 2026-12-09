@@ -1,5 +1,6 @@
 package com.anchoros.life;
 
+import com.anchoros.auth.UserContext;
 import com.anchoros.common.ResourceNotFoundException;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import org.springframework.stereotype.Service;
@@ -62,7 +63,9 @@ public class LifeItemsAndDiaryService {
     // ==================== 物品清单 ====================
 
     public List<PersonalItem> listItems(String keyword) {
+        Long uid = UserContext.currentUserId();
         LambdaQueryWrapper<PersonalItem> q = new LambdaQueryWrapper<PersonalItem>()
+                .eq(PersonalItem::getUserId, uid)
                 .orderByDesc(PersonalItem::getId);
         if (keyword != null && !keyword.isBlank()) {
             String kw = keyword.trim();
@@ -78,6 +81,7 @@ public class LifeItemsAndDiaryService {
         }
         Instant now = Instant.now();
         PersonalItem it = new PersonalItem();
+        it.setUserId(UserContext.currentUserId());
         it.setName(req.name().trim());
         it.setCategory(req.category() != null && !req.category().isBlank() ? req.category().trim() : "数码");
         it.setQuantity(req.quantity() != null && req.quantity() > 0 ? req.quantity() : 1);
@@ -94,8 +98,7 @@ public class LifeItemsAndDiaryService {
 
     @Transactional
     public PersonalItem updateItem(Long id, ItemRequest req) {
-        PersonalItem it = itemMapper.selectById(id);
-        if (it == null) throw new ResourceNotFoundException("未找到物品: " + id);
+        PersonalItem it = getOwnedItem(id);
         if (req.name() != null && !req.name().isBlank()) it.setName(req.name().trim());
         if (req.category() != null) it.setCategory(req.category().trim());
         if (req.quantity() != null && req.quantity() > 0) it.setQuantity(req.quantity());
@@ -111,14 +114,16 @@ public class LifeItemsAndDiaryService {
 
     @Transactional
     public void deleteItem(Long id) {
-        if (itemMapper.selectById(id) == null) throw new ResourceNotFoundException("未找到物品: " + id);
+        getOwnedItem(id);
         itemMapper.deleteById(id);
     }
 
     // ==================== 借还记录 ====================
 
     public List<LoanRecord> listLoans(String statusFilter) {
+        Long uid = UserContext.currentUserId();
         LambdaQueryWrapper<LoanRecord> q = new LambdaQueryWrapper<LoanRecord>()
+                .eq(LoanRecord::getUserId, uid)
                 .orderByAsc(LoanRecord::getStatus) // OUT before RETURNED
                 .orderByDesc(LoanRecord::getLoanDate)
                 .orderByDesc(LoanRecord::getId);
@@ -130,13 +135,14 @@ public class LifeItemsAndDiaryService {
 
     @Transactional
     public LoanRecord createLoan(LoanRequest req) {
+        Long uid = UserContext.currentUserId();
         if (req == null || req.counterparty() == null || req.counterparty().isBlank()) {
             throw new IllegalArgumentException("请填写借还对象姓名");
         }
         String itemName = req.itemName() != null ? req.itemName().trim() : "";
         if (req.itemId() != null) {
             PersonalItem linked = itemMapper.selectById(req.itemId());
-            if (linked != null) {
+            if (linked != null && uid.equals(linked.getUserId())) {
                 if (itemName.isBlank()) itemName = linked.getName();
                 if (!"BORROW".equalsIgnoreCase(req.direction())) {
                     linked.setStatus("LENT");
@@ -150,6 +156,7 @@ public class LifeItemsAndDiaryService {
         }
         Instant now = Instant.now();
         LoanRecord lr = new LoanRecord();
+        lr.setUserId(uid);
         lr.setItemId(req.itemId());
         lr.setItemName(itemName);
         lr.setDirection("BORROW".equalsIgnoreCase(req.direction()) ? "BORROW" : "LEND");
@@ -166,8 +173,8 @@ public class LifeItemsAndDiaryService {
 
     @Transactional
     public LoanRecord markReturned(Long id) {
-        LoanRecord lr = loanMapper.selectById(id);
-        if (lr == null) throw new ResourceNotFoundException("未找到借还记录: " + id);
+        Long uid = UserContext.currentUserId();
+        LoanRecord lr = getOwnedLoan(id);
         Instant now = Instant.now();
         lr.setStatus("RETURNED");
         lr.setReturnDate(LocalDate.now());
@@ -176,7 +183,7 @@ public class LifeItemsAndDiaryService {
 
         if (lr.getItemId() != null) {
             PersonalItem linked = itemMapper.selectById(lr.getItemId());
-            if (linked != null && "LENT".equals(linked.getStatus())) {
+            if (linked != null && uid.equals(linked.getUserId()) && "LENT".equals(linked.getStatus())) {
                 linked.setStatus("IN_USE");
                 linked.setUpdatedAt(now);
                 itemMapper.updateById(linked);
@@ -187,15 +194,17 @@ public class LifeItemsAndDiaryService {
 
     @Transactional
     public void deleteLoan(Long id) {
-        if (loanMapper.selectById(id) == null) throw new ResourceNotFoundException("未找到借还记录: " + id);
+        getOwnedLoan(id);
         loanMapper.deleteById(id);
     }
 
     // ==================== 图文日记 ====================
 
     public List<DiaryEntry> listDiaries() {
+        Long uid = UserContext.currentUserId();
         return diaryMapper.selectList(
                 new LambdaQueryWrapper<DiaryEntry>()
+                        .eq(DiaryEntry::getUserId, uid)
                         .orderByDesc(DiaryEntry::getDiaryDate)
                         .orderByDesc(DiaryEntry::getId)
         );
@@ -208,6 +217,7 @@ public class LifeItemsAndDiaryService {
         }
         Instant now = Instant.now();
         DiaryEntry d = new DiaryEntry();
+        d.setUserId(UserContext.currentUserId());
         d.setDiaryDate(req.diaryDate() != null ? req.diaryDate() : LocalDate.now());
         d.setTitle(req.title().trim());
         d.setContent(req.content().trim());
@@ -222,8 +232,7 @@ public class LifeItemsAndDiaryService {
 
     @Transactional
     public DiaryEntry updateDiary(Long id, DiaryRequest req) {
-        DiaryEntry d = diaryMapper.selectById(id);
-        if (d == null) throw new ResourceNotFoundException("未找到日记: " + id);
+        DiaryEntry d = getOwnedDiary(id);
         if (req.diaryDate() != null) d.setDiaryDate(req.diaryDate());
         if (req.title() != null && !req.title().isBlank()) d.setTitle(req.title().trim());
         if (req.content() != null && !req.content().isBlank()) d.setContent(req.content().trim());
@@ -237,8 +246,29 @@ public class LifeItemsAndDiaryService {
 
     @Transactional
     public void deleteDiary(Long id) {
-        if (diaryMapper.selectById(id) == null) throw new ResourceNotFoundException("未找到日记: " + id);
+        getOwnedDiary(id);
         diaryMapper.deleteById(id);
+    }
+
+    private PersonalItem getOwnedItem(Long id) {
+        Long uid = UserContext.currentUserId();
+        PersonalItem it = itemMapper.selectById(id);
+        if (it == null || !uid.equals(it.getUserId())) throw new ResourceNotFoundException("未找到物品: " + id);
+        return it;
+    }
+
+    private LoanRecord getOwnedLoan(Long id) {
+        Long uid = UserContext.currentUserId();
+        LoanRecord lr = loanMapper.selectById(id);
+        if (lr == null || !uid.equals(lr.getUserId())) throw new ResourceNotFoundException("未找到借还记录: " + id);
+        return lr;
+    }
+
+    private DiaryEntry getOwnedDiary(Long id) {
+        Long uid = UserContext.currentUserId();
+        DiaryEntry d = diaryMapper.selectById(id);
+        if (d == null || !uid.equals(d.getUserId())) throw new ResourceNotFoundException("未找到日记: " + id);
+        return d;
     }
 
     private static String normalizeItemStatus(String s) {

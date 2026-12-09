@@ -16,6 +16,7 @@ public class PersonalReminder {
     @TableId(type = IdType.AUTO)
     private Long id;
 
+    private Long userId;
     private String title;
     private String content;
     private String category = "GENERAL"; // GENERAL | MEDICAL | LIFE | FINANCE | WORK | BIRTHDAY
@@ -35,6 +36,14 @@ public class PersonalReminder {
 
     public void setId(Long id) {
         this.id = id;
+    }
+
+    public Long getUserId() {
+        return userId;
+    }
+
+    public void setUserId(Long userId) {
+        this.userId = userId;
     }
 
     public String getTitle() {

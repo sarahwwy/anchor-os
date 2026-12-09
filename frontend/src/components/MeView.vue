@@ -1,12 +1,16 @@
 <script setup>
-import { NButton, NSwitch } from 'naive-ui'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { NButton, NSwitch, NTag, useMessage } from 'naive-ui'
+import { getAuthToken } from '../api/client'
 
-defineProps({
+const props = defineProps({
   theme: { type: String, required: true },
   accent: { type: String, required: true },
   summary: { type: Object, required: true },
   goal: { type: Object, required: true },
   latestNetWorthLabel: { type: String, default: '-' },
+  currentUser: { type: Object, default: null },
+  authRequired: { type: Boolean, default: false },
 })
 
 const emit = defineEmits([
@@ -17,21 +21,76 @@ const emit = defineEmits([
   'open-butler-chat',
   'open-module',
   'open-goal-modal',
+  'open-auth',
+  'open-change-password',
+  'logout',
+  'open-admin-users',
 ])
 
-function downloadBackup() {
-  window.open('/api/export/backup', '_blank')
+const message = useMessage()
+const deferredInstallPrompt = ref(null)
+const isStandalonePwa = ref(false)
+
+const avatarLetter = computed(() => {
+  const n = props.currentUser?.displayName || props.currentUser?.username || 'A'
+  return n.slice(0, 1).toUpperCase()
+})
+
+function onBeforeInstallPrompt(e) {
+  e.preventDefault()
+  deferredInstallPrompt.value = e
 }
+
+async function triggerPwaInstall() {
+  if (deferredInstallPrompt.value) {
+    deferredInstallPrompt.value.prompt()
+    const choice = await deferredInstallPrompt.value.userChoice
+    if (choice?.outcome === 'accepted') {
+      message.success('已添加到主屏幕')
+    }
+    deferredInstallPrompt.value = null
+    return
+  }
+  message.info('请在手机浏览器菜单中选择「添加到主屏幕」即可像原生 App 一样全屏打开 AnchorOS')
+}
+
+function downloadBackup() {
+  const token = getAuthToken()
+  const url = token ? `/api/export/backup?token=${encodeURIComponent(token)}` : '/api/export/backup'
+  window.open(url, '_blank')
+}
+
+onMounted(() => {
+  isStandalonePwa.value =
+    window.matchMedia?.('(display-mode: standalone)').matches || window.navigator?.standalone === true
+  window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('beforeinstallprompt', onBeforeInstallPrompt)
+})
 </script>
 
 <template>
   <div class="me-wrap">
     <!-- 个人头部卡片 -->
     <div class="me-profile-card">
-      <div class="me-avatar">A</div>
+      <div class="me-avatar">{{ avatarLetter }}</div>
       <div style="flex: 1; min-width: 0">
-        <div class="me-name">AnchorOS 个人空间</div>
+        <div class="flex-row" style="gap: 6px; align-items: center; flex-wrap: wrap">
+          <div class="me-name">{{ currentUser ? currentUser.displayName : 'AnchorOS 个人空间' }}</div>
+          <NTag
+            v-if="currentUser"
+            size="tiny"
+            :type="currentUser.role === 'ADMIN' ? 'warning' : 'success'"
+            :bordered="false"
+          >
+            {{ currentUser.role === 'ADMIN' ? '管理员' : '独立空间' }}
+          </NTag>
+          <NTag v-else size="tiny" :bordered="false">本地免登录模式</NTag>
+        </div>
         <div class="me-sub">
+          <template v-if="currentUser">@{{ currentUser.username }} · </template>
           当前主线：{{ goal.title || '暂未设定' }} · 第 {{ summary.mainlineDays || 1 }} 天
         </div>
       </div>
@@ -51,6 +110,63 @@ function downloadBackup() {
       <div class="me-stat-box" @click="emit('open-module', 'finance/snapshots')">
         <div class="me-stat-val tnum">{{ latestNetWorthLabel }}</div>
         <div class="me-stat-lbl">净资产安全垫</div>
+      </div>
+    </div>
+
+    <!-- 账号与多用户空间 (Stage C) -->
+    <div class="me-group">
+      <div class="me-group-title">账号与多端体验</div>
+      <div class="me-group-card">
+        <button type="button" class="me-row clickable" @click="emit('open-auth', 'login')">
+          <div>
+            <div class="me-row-title">👤 {{ currentUser ? '切换账号 / 注册新空间' : '登录或注册独立账号' }}</div>
+            <div class="me-row-desc">
+              {{ currentUser ? `当前已登录 @${currentUser.username}，数据与其他用户隔离` : '开启多用户数据隔离，或用管理员账号管理成员' }}
+            </div>
+          </div>
+          <span class="me-arrow">›</span>
+        </button>
+
+        <button v-if="currentUser" type="button" class="me-row clickable" @click="emit('open-change-password')">
+          <div>
+            <div class="me-row-title">🔑 修改登录密码</div>
+            <div class="me-row-desc">定期更新密码，保护你的个人健康与财务档案</div>
+          </div>
+          <span class="me-arrow">›</span>
+        </button>
+
+        <button
+          v-if="currentUser && currentUser.role === 'ADMIN'"
+          type="button"
+          class="me-row clickable"
+          @click="emit('open-admin-users')"
+        >
+          <div>
+            <div class="me-row-title">🛡️ 用户与权限管理（管理员）</div>
+            <div class="me-row-desc">查看全部用户、新建成员账号、分配管理员角色或停用账号</div>
+          </div>
+          <span class="me-arrow">›</span>
+        </button>
+
+        <button type="button" class="me-row clickable" @click="triggerPwaInstall">
+          <div>
+            <div class="me-row-title">📱 添加到手机桌面（PWA）</div>
+            <div class="me-row-desc">
+              {{ isStandalonePwa ? '当前已处于桌面独立 App 模式' : deferredInstallPrompt ? '点击立即安装到主屏幕，像原生 App 一样打开' : '支持 iOS / Android 浏览器「添加到主屏幕」全屏使用' }}
+            </div>
+          </div>
+          <span class="me-arrow">›</span>
+        </button>
+
+        <button v-if="currentUser" type="button" class="me-row clickable" @click="emit('logout')">
+          <div>
+            <div class="me-row-title" style="color: var(--danger-ink)">🚪 退出当前账号</div>
+            <div class="me-row-desc">
+              {{ authRequired ? '退出后需重新登录方可访问工作台' : '退出后返回本地默认空间' }}
+            </div>
+          </div>
+          <span class="me-arrow">›</span>
+        </button>
       </div>
     </div>
 

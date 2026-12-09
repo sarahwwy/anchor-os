@@ -1,5 +1,6 @@
 package com.anchoros.mainline;
 
+import com.anchoros.auth.UserContext;
 import com.anchoros.common.ResourceNotFoundException;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import org.springframework.stereotype.Service;
@@ -64,6 +65,7 @@ public class FocusSessionService {
         boolean completed = req.completed() == null || req.completed();
 
         FocusSession s = new FocusSession();
+        s.setUserId(UserContext.currentUserId());
         s.setTaskId(req.taskId());
         s.setTaskLabel(label);
         s.setCategory(category);
@@ -87,7 +89,9 @@ public class FocusSessionService {
 
     @Transactional
     public void deleteSession(Long id) {
-        if (sessionMapper.selectById(id) == null) {
+        Long uid = UserContext.currentUserId();
+        FocusSession s = sessionMapper.selectById(id);
+        if (s == null || !uid.equals(s.getUserId())) {
             throw new ResourceNotFoundException("未找到专注记录: " + id);
         }
         sessionMapper.deleteById(id);
@@ -95,6 +99,7 @@ public class FocusSessionService {
 
     @Transactional(readOnly = true)
     public FocusStatsResponse getStats(String rangeParam) {
+        Long uid = UserContext.currentUserId();
         String range = (rangeParam == null || rangeParam.isBlank()) ? "week" : rangeParam.toLowerCase(Locale.ROOT);
         LocalDate today = LocalDate.now();
         LocalDate from = switch (range) {
@@ -107,6 +112,7 @@ public class FocusSessionService {
         };
 
         LambdaQueryWrapper<FocusSession> q = new LambdaQueryWrapper<FocusSession>()
+                .eq(FocusSession::getUserId, uid)
                 .orderByDesc(FocusSession::getSessionDate)
                 .orderByDesc(FocusSession::getId);
         if (from != null) {

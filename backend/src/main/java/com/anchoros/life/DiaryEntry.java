@@ -11,6 +11,7 @@ import java.time.LocalDate;
 public class DiaryEntry {
     @TableId(type = IdType.AUTO)
     private Long id;
+    private Long userId;
     private LocalDate diaryDate;
     private String title;
     private String content;
@@ -22,6 +23,8 @@ public class DiaryEntry {
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
+    public Long getUserId() { return userId; }
+    public void setUserId(Long userId) { this.userId = userId; }
     public LocalDate getDiaryDate() { return diaryDate; }
     public void setDiaryDate(LocalDate diaryDate) { this.diaryDate = diaryDate; }
     public String getTitle() { return title; }

@@ -45,3 +45,13 @@ mybatis-plus:
 logging:
   level:
     com.anchoros: INFO
+
+# 多用户认证配置：本地单人部署默认 required=false（免登录开箱可用，也可随时在“我的”登录/注册多用户）；
+# 线上多用户部署时设置环境变量 ANCHOROS_AUTH_REQUIRED=true 并更换 ANCHOROS_JWT_SECRET 即可开启强认证。
+anchoros:
+  auth:
+    required: ${ANCHOROS_AUTH_REQUIRED:false}
+    allow-register: ${ANCHOROS_ALLOW_REGISTER:true}
+    jwt-secret: ${ANCHOROS_JWT_SECRET:anchoros-local-dev-jwt-secret-change-in-prod-2026}
+    token-ttl-hours: 168
+

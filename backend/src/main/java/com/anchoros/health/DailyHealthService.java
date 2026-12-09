@@ -1,5 +1,6 @@
 package com.anchoros.health;
 
+import com.anchoros.auth.UserContext;
 import com.anchoros.common.ResourceNotFoundException;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import org.springframework.stereotype.Service;
@@ -45,13 +46,15 @@ public class DailyHealthService {
 
     @Transactional
     public DailyHealthOverview getOverview(int daysParam) {
-        ensureDefaultStandards();
+        Long uid = UserContext.currentUserId();
+        ensureDefaultStandards(uid);
         int days = Math.clamp(daysParam, 1, 90);
         LocalDate today = LocalDate.now();
         LocalDate from = today.minusDays(days - 1L);
 
         List<DailyHealthLog> logs = logMapper.selectList(
                 new LambdaQueryWrapper<DailyHealthLog>()
+                        .eq(DailyHealthLog::getUserId, uid)
                         .ge(DailyHealthLog::getLogDate, from)
                         .le(DailyHealthLog::getLogDate, today)
                         .orderByAsc(DailyHealthLog::getLogDate)
@@ -71,6 +74,7 @@ public class DailyHealthService {
 
         DailyHealthLog latestWeightRow = logMapper.selectOne(
                 new LambdaQueryWrapper<DailyHealthLog>()
+                        .eq(DailyHealthLog::getUserId, uid)
                         .isNotNull(DailyHealthLog::getWeightKg)
                         .orderByDesc(DailyHealthLog::getLogDate)
                         .last("LIMIT 1")
@@ -78,20 +82,26 @@ public class DailyHealthService {
         Double latestWeight = latestWeightRow != null ? latestWeightRow.getWeightKg() : null;
 
         List<HealthStandard> standards = standardMapper.selectList(
-                new LambdaQueryWrapper<HealthStandard>().orderByAsc(HealthStandard::getId)
+                new LambdaQueryWrapper<HealthStandard>()
+                        .eq(HealthStandard::getUserId, uid)
+                        .orderByAsc(HealthStandard::getId)
         );
         return new DailyHealthOverview(todayLog, logs, standards, avgSteps, avgSleep, avgWater, latestWeight);
     }
 
     @Transactional
     public DailyHealthLog upsertDailyLog(UpsertDailyHealthRequest req) {
+        Long uid = UserContext.currentUserId();
         LocalDate targetDate = req.logDate() != null ? req.logDate() : LocalDate.now();
         DailyHealthLog existing = logMapper.selectOne(
-                new LambdaQueryWrapper<DailyHealthLog>().eq(DailyHealthLog::getLogDate, targetDate)
+                new LambdaQueryWrapper<DailyHealthLog>()
+                        .eq(DailyHealthLog::getUserId, uid)
+                        .eq(DailyHealthLog::getLogDate, targetDate)
         );
         Instant now = Instant.now();
         if (existing == null) {
             DailyHealthLog log = new DailyHealthLog();
+            log.setUserId(uid);
             log.setLogDate(targetDate);
             applyFields(log, req);
             log.setCreatedAt(now);
@@ -117,7 +127,9 @@ public class DailyHealthService {
 
     @Transactional
     public void deleteLog(Long id) {
-        if (logMapper.selectById(id) == null) {
+        Long uid = UserContext.currentUserId();
+        DailyHealthLog log = logMapper.selectById(id);
+        if (log == null || !uid.equals(log.getUserId())) {
             throw new ResourceNotFoundException("未找到日常健康记录: " + id);
         }
         logMapper.deleteById(id);
@@ -125,15 +137,23 @@ public class DailyHealthService {
 
     @Transactional
     public List<HealthStandard> listStandards() {
-        ensureDefaultStandards();
-        return standardMapper.selectList(new LambdaQueryWrapper<HealthStandard>().orderByAsc(HealthStandard::getId));
+        Long uid = UserContext.currentUserId();
+        ensureDefaultStandards(uid);
+        return standardMapper.selectList(
+                new LambdaQueryWrapper<HealthStandard>()
+                        .eq(HealthStandard::getUserId, uid)
+                        .orderByAsc(HealthStandard::getId)
+        );
     }
 
     @Transactional
     public HealthStandard updateStandard(String key, UpdateStandardRequest req) {
-        ensureDefaultStandards();
+        Long uid = UserContext.currentUserId();
+        ensureDefaultStandards(uid);
         HealthStandard std = standardMapper.selectOne(
-                new LambdaQueryWrapper<HealthStandard>().eq(HealthStandard::getStandardKey, key)
+                new LambdaQueryWrapper<HealthStandard>()
+                        .eq(HealthStandard::getUserId, uid)
+                        .eq(HealthStandard::getStandardKey, key)
         );
         if (std == null) {
             throw new ResourceNotFoundException("未找到健康标准项: " + key);
@@ -147,7 +167,7 @@ public class DailyHealthService {
         return std;
     }
 
-    private void ensureDefaultStandards() {
+    private void ensureDefaultStandards(Long uid) {
         List<Object[]> defaults = List.of(
                 new Object[]{"daily_steps", "每日步数目标", 8000.0, "步"},
                 new Object[]{"sleep_duration", "每日睡眠时长", 7.5, "小时"},
@@ -155,7 +175,8 @@ public class DailyHealthService {
                 new Object[]{"target_weight", "目标体重", 65.0, "kg"}
         );
         Set<String> existing = new HashSet<>();
-        for (HealthStandard s : standardMapper.selectList(null)) {
+        for (HealthStandard s : standardMapper.selectList(
+                new LambdaQueryWrapper<HealthStandard>().eq(HealthStandard::getUserId, uid))) {
             existing.add(s.getStandardKey());
         }
         Instant now = Instant.now();
@@ -163,6 +184,7 @@ public class DailyHealthService {
             String key = (String) row[0];
             if (existing.contains(key)) continue;
             HealthStandard s = new HealthStandard();
+            s.setUserId(uid);
             s.setStandardKey(key);
             s.setName((String) row[1]);
             s.setTargetValue((Double) row[2]);

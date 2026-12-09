@@ -1,5 +1,6 @@
 package com.anchoros.reminder;
 
+import com.anchoros.auth.UserContext;
 import com.anchoros.common.ResourceNotFoundException;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import org.springframework.stereotype.Service;
@@ -30,7 +31,10 @@ public class ReminderService {
     public record CompleteResult(PersonalReminder reminder, boolean rolledToNext, String hint) {}
 
     public List<PersonalReminder> listAll() {
-        List<PersonalReminder> all = reminderMapper.selectList(new LambdaQueryWrapper<>());
+        Long uid = UserContext.currentUserId();
+        List<PersonalReminder> all = reminderMapper.selectList(
+                new LambdaQueryWrapper<PersonalReminder>().eq(PersonalReminder::getUserId, uid)
+        );
         all.sort(Comparator
                 .comparing((PersonalReminder r) -> "DONE".equals(r.getStatus()))
                 .thenComparing((PersonalReminder r) -> !r.isPinned())
@@ -53,6 +57,7 @@ public class ReminderService {
             String attachmentUrls
     ) {
         PersonalReminder r = new PersonalReminder();
+        r.setUserId(UserContext.currentUserId());
         applyFields(r, title, content, category, remindDate, remindTime, repeatRule, priority, pinned, attachmentUrls);
         r.setStatus("PENDING");
         Instant now = Instant.now();
@@ -143,14 +148,14 @@ public class ReminderService {
 
     @Transactional
     public void delete(Long id) {
-        if (reminderMapper.deleteById(id) == 0) {
-            throw new ResourceNotFoundException("未找到提醒备忘: " + id);
-        }
+        getOrThrow(id);
+        reminderMapper.deleteById(id);
     }
 
     private PersonalReminder getOrThrow(Long id) {
+        Long uid = UserContext.currentUserId();
         PersonalReminder r = reminderMapper.selectById(id);
-        if (r == null) {
+        if (r == null || !uid.equals(r.getUserId())) {
             throw new ResourceNotFoundException("未找到提醒备忘: " + id);
         }
         return r;

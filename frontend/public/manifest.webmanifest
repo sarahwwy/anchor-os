@@ -1,0 +1,20 @@
+{
+  "name": "AnchorOS · 个人生活管家",
+  "short_name": "AnchorOS",
+  "description": "清爽记账、日程待办、习惯打卡、健康档案、并行目标与 AI 个人生活管家",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#0EA96E",
+  "background_color": "#F6F8F7",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

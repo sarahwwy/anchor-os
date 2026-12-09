@@ -1,5 +1,6 @@
 package com.anchoros.mainline;
 
+import com.anchoros.auth.UserContext;
 import com.anchoros.common.ResourceNotFoundException;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import org.springframework.stereotype.Service;
@@ -45,7 +46,9 @@ public class PersonalGoalService {
 
     @Transactional(readOnly = true)
     public List<GoalView> listGoals(String statusFilter) {
+        Long uid = UserContext.currentUserId();
         LambdaQueryWrapper<PersonalGoal> q = new LambdaQueryWrapper<PersonalGoal>()
+                .eq(PersonalGoal::getUserId, uid)
                 .orderByDesc(PersonalGoal::getId);
         if (statusFilter != null && !statusFilter.isBlank() && !"ALL".equalsIgnoreCase(statusFilter)) {
             q.eq(PersonalGoal::getStatus, statusFilter.toUpperCase(Locale.ROOT));
@@ -53,8 +56,10 @@ public class PersonalGoalService {
         List<PersonalGoal> goals = goalMapper.selectList(q);
         if (goals.isEmpty()) return List.of();
 
+        List<Long> goalIds = goals.stream().map(PersonalGoal::getId).toList();
         List<PersonalGoalTask> allTasks = taskMapper.selectList(
                 new LambdaQueryWrapper<PersonalGoalTask>()
+                        .in(PersonalGoalTask::getGoalId, goalIds)
                         .orderByAsc(PersonalGoalTask::getSortOrder)
                         .orderByAsc(PersonalGoalTask::getId)
         );
@@ -79,6 +84,7 @@ public class PersonalGoalService {
         }
         Instant now = Instant.now();
         PersonalGoal g = new PersonalGoal();
+        g.setUserId(UserContext.currentUserId());
         g.setTitle(req.title().trim());
         g.setDescription(req.description() != null ? req.description().trim() : "");
         g.setCategory(req.category() != null && !req.category().isBlank() ? req.category().trim() : "个人成长");
@@ -93,8 +99,7 @@ public class PersonalGoalService {
 
     @Transactional
     public PersonalGoal updateGoal(Long id, GoalRequest req) {
-        PersonalGoal g = goalMapper.selectById(id);
-        if (g == null) throw new ResourceNotFoundException("未找到目标: " + id);
+        PersonalGoal g = getOwnedGoal(id);
         if (req.title() != null && !req.title().isBlank()) g.setTitle(req.title().trim());
         if (req.description() != null) g.setDescription(req.description().trim());
         if (req.category() != null) g.setCategory(req.category().trim());
@@ -108,14 +113,14 @@ public class PersonalGoalService {
 
     @Transactional
     public void deleteGoal(Long id) {
-        if (goalMapper.selectById(id) == null) throw new ResourceNotFoundException("未找到目标: " + id);
+        getOwnedGoal(id);
         taskMapper.delete(new LambdaQueryWrapper<PersonalGoalTask>().eq(PersonalGoalTask::getGoalId, id));
         goalMapper.deleteById(id);
     }
 
     @Transactional
     public PersonalGoalTask addTask(Long goalId, TaskRequest req) {
-        if (goalMapper.selectById(goalId) == null) throw new ResourceNotFoundException("未找到目标: " + goalId);
+        getOwnedGoal(goalId);
         if (req == null || req.title() == null || req.title().isBlank()) {
             throw new IllegalArgumentException("子任务标题不能为空");
         }
@@ -135,6 +140,7 @@ public class PersonalGoalService {
     public PersonalGoalTask updateTaskStatus(Long taskId, String status) {
         PersonalGoalTask t = taskMapper.selectById(taskId);
         if (t == null) throw new ResourceNotFoundException("未找到子任务: " + taskId);
+        getOwnedGoal(t.getGoalId());
         t.setStatus(normalizeTaskStatus(status));
         taskMapper.updateById(t);
         recomputeProgress(t.getGoalId());
@@ -146,8 +152,18 @@ public class PersonalGoalService {
         PersonalGoalTask t = taskMapper.selectById(taskId);
         if (t == null) throw new ResourceNotFoundException("未找到子任务: " + taskId);
         Long goalId = t.getGoalId();
+        getOwnedGoal(goalId);
         taskMapper.deleteById(taskId);
         recomputeProgress(goalId);
+    }
+
+    private PersonalGoal getOwnedGoal(Long goalId) {
+        Long uid = UserContext.currentUserId();
+        PersonalGoal g = goalMapper.selectById(goalId);
+        if (g == null || !uid.equals(g.getUserId())) {
+            throw new ResourceNotFoundException("未找到目标: " + goalId);
+        }
+        return g;
     }
 
     private void recomputeProgress(Long goalId) {

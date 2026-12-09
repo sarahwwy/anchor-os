@@ -537,7 +537,8 @@ CREATE INDEX IF NOT EXISTS idx_butler_rule_logs_time ON butler_rule_logs (execut
 -- V3.8 Stage B: 日常轻量健康打卡、多目标并行管理、物品清单、借还记录与图文日记
 CREATE TABLE IF NOT EXISTS daily_health_logs (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
-    log_date DATE NOT NULL UNIQUE,
+    user_id BIGINT NOT NULL DEFAULT 1,
+    log_date DATE NOT NULL,
     steps INT NULL,
     sleep_hours DOUBLE NULL,
     sleep_quality INT NULL,
@@ -546,21 +547,25 @@ CREATE TABLE IF NOT EXISTS daily_health_logs (
     diet_note VARCHAR(500),
     diet_images VARCHAR(1000),
     created_at TIMESTAMP NOT NULL,
-    updated_at TIMESTAMP NOT NULL
+    updated_at TIMESTAMP NOT NULL,
+    CONSTRAINT uk_daily_health_user_date UNIQUE (user_id, log_date)
 );
 CREATE INDEX IF NOT EXISTS idx_daily_health_date ON daily_health_logs (log_date);
 
 CREATE TABLE IF NOT EXISTS health_standards (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
-    standard_key VARCHAR(40) NOT NULL UNIQUE,
+    user_id BIGINT NOT NULL DEFAULT 1,
+    standard_key VARCHAR(40) NOT NULL,
     name VARCHAR(60) NOT NULL,
     target_value DOUBLE NOT NULL,
     unit VARCHAR(20),
-    updated_at TIMESTAMP NOT NULL
+    updated_at TIMESTAMP NOT NULL,
+    CONSTRAINT uk_health_std_user_key UNIQUE (user_id, standard_key)
 );
 
 CREATE TABLE IF NOT EXISTS personal_goals (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT NOT NULL DEFAULT 1,
     title VARCHAR(120) NOT NULL,
     description VARCHAR(500),
     category VARCHAR(40),
@@ -583,6 +588,7 @@ CREATE INDEX IF NOT EXISTS idx_goal_tasks_gid ON personal_goal_tasks (goal_id);
 
 CREATE TABLE IF NOT EXISTS personal_items (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT NOT NULL DEFAULT 1,
     name VARCHAR(120) NOT NULL,
     category VARCHAR(40),
     quantity INT NOT NULL DEFAULT 1,
@@ -597,6 +603,7 @@ CREATE TABLE IF NOT EXISTS personal_items (
 
 CREATE TABLE IF NOT EXISTS loan_records (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT NOT NULL DEFAULT 1,
     item_id BIGINT NULL,
     item_name VARCHAR(120) NOT NULL,
     direction VARCHAR(16) NOT NULL DEFAULT 'LEND',
@@ -613,6 +620,7 @@ CREATE INDEX IF NOT EXISTS idx_loan_status ON loan_records (status);
 
 CREATE TABLE IF NOT EXISTS diary_entries (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT NOT NULL DEFAULT 1,
     diary_date DATE NOT NULL,
     title VARCHAR(120) NOT NULL,
     content TEXT NOT NULL,
@@ -623,6 +631,27 @@ CREATE TABLE IF NOT EXISTS diary_entries (
     updated_at TIMESTAMP NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_diary_date ON diary_entries (diary_date);
+
+-- V3.9 Stage C: 多用户账户与角色权限体系 + 数据隔离列
+CREATE TABLE IF NOT EXISTS users (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    username VARCHAR(60) NOT NULL UNIQUE,
+    password_hash VARCHAR(200) NOT NULL,
+    display_name VARCHAR(80) NOT NULL,
+    role VARCHAR(16) NOT NULL DEFAULT 'USER',
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
+ALTER TABLE daily_health_logs ADD COLUMN IF NOT EXISTS user_id BIGINT NOT NULL DEFAULT 1;
+ALTER TABLE health_standards ADD COLUMN IF NOT EXISTS user_id BIGINT NOT NULL DEFAULT 1;
+ALTER TABLE personal_goals ADD COLUMN IF NOT EXISTS user_id BIGINT NOT NULL DEFAULT 1;
+ALTER TABLE personal_items ADD COLUMN IF NOT EXISTS user_id BIGINT NOT NULL DEFAULT 1;
+ALTER TABLE loan_records ADD COLUMN IF NOT EXISTS user_id BIGINT NOT NULL DEFAULT 1;
+ALTER TABLE diary_entries ADD COLUMN IF NOT EXISTS user_id BIGINT NOT NULL DEFAULT 1;
+ALTER TABLE focus_sessions ADD COLUMN IF NOT EXISTS user_id BIGINT NOT NULL DEFAULT 1;
+ALTER TABLE personal_reminders ADD COLUMN IF NOT EXISTS user_id BIGINT NOT NULL DEFAULT 1;
 
 
 
