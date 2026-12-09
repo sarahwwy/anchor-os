@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
   NButton,
   NCard,
@@ -19,6 +19,7 @@ import {
 import { api } from '../api/client'
 
 const props = defineProps({
+  initialTab: { type: String, default: '' },
   snapshots: { type: Array, default: () => [] },
   subscriptions: { type: Array, default: () => [] },
   documents: { type: Array, default: () => [] },
@@ -36,7 +37,13 @@ const emit = defineEmits([
 ])
 
 const message = useMessage()
-const activeTab = ref('snapshots')
+const activeTab = ref(props.initialTab || 'snapshots')
+watch(
+  () => props.initialTab,
+  (val) => {
+    if (val) activeTab.value = val
+  }
+)
 
 // ==================== KPI & Chart Computed ====================
 const latestSnapshot = computed(() =>

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, h, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, h, onBeforeUnmount, onMounted, nextTick, reactive, ref } from 'vue'
 import {
   NBadge,
   NButton,
@@ -18,6 +18,7 @@ import {
   useMessage,
 } from 'naive-ui'
 import { api } from '../api/client'
+import GlobalSearchPanel from './GlobalSearchPanel.vue'
 import HubView from './HubView.vue'
 import WorkView from './WorkView.vue'
 import HealthView from './HealthView.vue'
@@ -40,6 +41,8 @@ const message = useMessage()
 // ==================== Shell & Responsive State ====================
 const activeView = ref('hub')
 const workInitialTab = ref('milestones')
+// 全局搜索跳转：各视图的目标标签页（先清空再赋值，保证重复跳转同一标签也能触发 watch）
+const viewTabs = ref({ health: '', finance: '', life: '', review: '' })
 const sidebarCollapsed = ref(false)
 const mobileNavOpen = ref(false)
 const showReminderDrawer = ref(false)
@@ -1349,6 +1352,26 @@ async function submitCmdTask() {
   showCmdModal.value = false
 }
 
+function navigateFromSearch(link) {
+  const [view, tab] = String(link || '').split('/')
+  showCmdModal.value = false
+  if (view === 'reminders') {
+    showReminderDrawer.value = true
+    return
+  }
+  if (view === 'work') {
+    switchView(tab === 'pipeline' ? 'pipeline' : tab === 'mind' ? 'mind' : 'work')
+    return
+  }
+  if (view in viewTabs.value) {
+    viewTabs.value[view] = ''
+    switchView(view)
+    nextTick(() => {
+      viewTabs.value[view] = tab || ''
+    })
+  }
+}
+
 function jumpFromCmd(view) {
   showCmdModal.value = false
   switchView(view)
@@ -1520,7 +1543,7 @@ onBeforeUnmount(() => {
                 <line x1="21" y1="21" x2="16.65" y2="16.65" />
               </svg>
               <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">
-                快速停放想法、新建任务或跳转视图...
+                搜索全部内容、快速停放想法、新建任务或跳转视图...
               </span>
             </span>
             <kbd class="cmd-kbd">⌘K</kbd>
@@ -1695,6 +1718,7 @@ onBeforeUnmount(() => {
 
             <HealthView
               v-else-if="activeView === 'health'"
+              :initial-tab="viewTabs.health"
               :profile="healthProfile"
               :medical-cases="medicalCases"
               :medical-records="medicalRecords"
@@ -1719,6 +1743,7 @@ onBeforeUnmount(() => {
 
             <FinanceView
               v-else-if="activeView === 'finance'"
+              :initial-tab="viewTabs.finance"
               :snapshots="assetSnapshots"
               :subscriptions="subscriptions"
               :documents="personalDocuments"
@@ -1734,6 +1759,7 @@ onBeforeUnmount(() => {
 
             <LifeView
               v-else-if="activeView === 'life'"
+              :initial-tab="viewTabs.life"
               :habit-matrix="habitMatrix"
               :media-items="mediaItems"
               :travel-trips="travelTrips"
@@ -1755,6 +1781,7 @@ onBeforeUnmount(() => {
 
             <ReviewView
               v-else-if="activeView === 'review'"
+              :initial-tab="viewTabs.review"
               :today-review="todayReview"
               :recent-reviews="recentReviews"
               :trend-points="trendPoints"
@@ -1771,6 +1798,10 @@ onBeforeUnmount(() => {
     <!-- 全局快速捕获 / 跳转弹窗 (Naive UI NModal) -->
     <NModal v-model:show="showCmdModal" preset="card" title="快速捕获与跳转" style="width: min(540px, 94vw)">
       <NTabs v-model:value="cmdTab" type="segment" size="small">
+        <NTabPane name="search" tab="全局搜索">
+          <GlobalSearchPanel :active="showCmdModal && cmdTab === 'search'" @navigate="navigateFromSearch" />
+        </NTabPane>
+
         <NTabPane name="thought" tab="停放想法">
           <div style="display: flex; flex-direction: column; gap: 12px; padding-top: 8px">
             <NInput

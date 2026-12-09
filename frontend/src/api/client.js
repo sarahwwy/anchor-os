@@ -3,7 +3,7 @@
  * 开发模式通过 Vite 代理转发到 Spring Boot (http://localhost:8080)。
  */
 
-async function request(path, options = {}) {
+export async function request(path, options = {}) {
   const res = await fetch(path, {
     headers: {
       'Content-Type': 'application/json',

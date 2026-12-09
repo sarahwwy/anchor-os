@@ -4,6 +4,7 @@ import { NButton, NCard, NEmpty, NInput, NSelect, NTab, NTabs, NTag } from 'naiv
 import { api } from '../api/client'
 
 const props = defineProps({
+  initialTab: { type: String, default: '' },
   todayReview: { type: Object, default: null },
   recentReviews: { type: Array, required: true },
   trendPoints: { type: Array, required: true },
@@ -13,7 +14,13 @@ const props = defineProps({
 
 const emit = defineEmits(['save-review', 'change-almanac-year'])
 
-const activeTab = ref('daily')
+const activeTab = ref(props.initialTab || 'daily')
+watch(
+  () => props.initialTab,
+  (val) => {
+    if (val) activeTab.value = val
+  }
+)
 const currentYear = new Date().getFullYear()
 const selectedYear = ref(currentYear)
 const yearOptions = [

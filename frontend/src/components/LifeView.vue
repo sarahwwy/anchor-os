@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
   NButton,
   NCard,
@@ -17,6 +17,7 @@ import {
 import { api } from '../api/client'
 
 const props = defineProps({
+  initialTab: { type: String, default: '' },
   habitMatrix: { type: Object, required: true },
   mediaItems: { type: Array, default: () => [] },
   travelTrips: { type: Array, default: () => [] },
@@ -40,7 +41,13 @@ const emit = defineEmits([
 ])
 
 const message = useMessage()
-const activeTab = ref('habits')
+const activeTab = ref(props.initialTab || 'habits')
+watch(
+  () => props.initialTab,
+  (val) => {
+    if (val) activeTab.value = val
+  }
+)
 
 // ==================== Tab 1: Habits ====================
 const newHabitName = ref('')
