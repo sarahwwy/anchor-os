@@ -374,6 +374,57 @@ CREATE TABLE IF NOT EXISTS butler_ai_config (
     updated_at TIMESTAMP NOT NULL
 );
 
+-- V3.6: 日常收支记账（多账户 + 分类 + 流水/转账）
+CREATE TABLE IF NOT EXISTS ledger_accounts (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(60) NOT NULL UNIQUE,
+    account_type VARCHAR(16) NOT NULL,
+    initial_balance DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    sort_order INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ledger_categories (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(40) NOT NULL,
+    direction VARCHAR(8) NOT NULL,
+    parent_id BIGINT NULL,
+    icon VARCHAR(16),
+    builtin BOOLEAN NOT NULL DEFAULT FALSE,
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ledger_entries (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    entry_type VARCHAR(12) NOT NULL,
+    amount DECIMAL(14,2) NOT NULL,
+    entry_date DATE NOT NULL,
+    entry_time VARCHAR(8) NULL,
+    account_id BIGINT NOT NULL,
+    to_account_id BIGINT NULL,
+    category_id BIGINT NULL,
+    merchant VARCHAR(80),
+    note VARCHAR(300),
+    tags VARCHAR(200),
+    source VARCHAR(16) NOT NULL DEFAULT 'MANUAL',
+    source_ref VARCHAR(64) NULL,
+    import_batch_no VARCHAR(32) NULL,
+    import_hash VARCHAR(64) NULL UNIQUE,
+    attachment_urls VARCHAR(2000),
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_ledger_entries_date ON ledger_entries (entry_date);
+CREATE INDEX IF NOT EXISTS idx_ledger_entries_account ON ledger_entries (account_id);
+CREATE INDEX IF NOT EXISTS idx_ledger_entries_category ON ledger_entries (category_id);
+CREATE INDEX IF NOT EXISTS idx_ledger_entries_batch ON ledger_entries (import_batch_no);
+
+
 
 
 

@@ -17,6 +17,7 @@ import {
   useMessage,
 } from 'naive-ui'
 import { api } from '../api/client'
+import LedgerView from './LedgerView.vue'
 
 const props = defineProps({
   initialTab: { type: String, default: '' },
@@ -425,8 +426,9 @@ function submitDoc() {
 
     <!-- 域内 3 标签切换 -->
     <div class="flex-between" style="flex-wrap: wrap; gap: 10px">
-      <NTabs v-model:value="activeTab" type="segment" size="small" style="width: 480px; max-width: 100%">
+      <NTabs v-model:value="activeTab" type="segment" size="small" style="width: 580px; max-width: 100%">
         <NTab name="snapshots">月度资产快照 ({{ snapshots.length }})</NTab>
+        <NTab name="ledger">收支记账</NTab>
         <NTab name="subscriptions">固定订阅清单 ({{ subscriptions.length }})</NTab>
         <NTab name="documents">证件合同保单 ({{ documents.length }})</NTab>
       </NTabs>
@@ -437,7 +439,7 @@ function submitDoc() {
       <NButton v-else-if="activeTab === 'subscriptions'" type="primary" size="small" @click="openCreateSub">
         + 新增固定订阅
       </NButton>
-      <NButton v-else type="primary" size="small" @click="openCreateDoc">
+      <NButton v-else-if="activeTab === 'documents'" type="primary" size="small" @click="openCreateDoc">
         + 登记证件/合同/保单
       </NButton>
     </div>
@@ -665,6 +667,9 @@ function submitDoc() {
         </NCard>
       </div>
     </template>
+
+    <!-- Tab: 收支记账 -->
+    <LedgerView v-if="activeTab === 'ledger'" />
 
     <!-- 弹窗 1：月度资产盘点 -->
     <NModal v-model:show="showSnapModal" preset="card" title="记录月度资产盘点" style="width: min(520px, 94vw)">
