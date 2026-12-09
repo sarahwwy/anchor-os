@@ -15,6 +15,8 @@ import {
   useMessage,
 } from 'naive-ui'
 import { api } from '../api/client'
+import LifeInventoryPanel from './LifeInventoryPanel.vue'
+import DiaryPanel from './DiaryPanel.vue'
 
 const props = defineProps({
   initialTab: { type: String, default: '' },
@@ -454,10 +456,12 @@ function submitPerson() {
 
 <template>
   <div class="section-stack">
-    <!-- 顶部域内 4 标签切换 -->
+    <!-- 顶部域内 6 标签切换 -->
     <div class="flex-between" style="flex-wrap: wrap; gap: 10px">
-      <NTabs v-model:value="activeTab" type="segment" size="small" style="width: 560px; max-width: 100%">
+      <NTabs v-model:value="activeTab" type="segment" size="small" style="width: 760px; max-width: 100%">
         <NTab name="habits">生活节律 ({{ habits.length }})</NTab>
+        <NTab name="inventory">物品与借还</NTab>
+        <NTab name="diary">随手日记</NTab>
         <NTab name="media">书影音馆 ({{ mediaItems.length }})</NTab>
         <NTab name="trips">旅行足迹 ({{ travelTrips.length }})</NTab>
         <NTab name="people">重要人脉 ({{ importantPeople.length }})</NTab>
@@ -824,8 +828,14 @@ function submitPerson() {
       </div>
     </template>
 
-    <!-- ==================== Tab 4: 重要人脉与亲友备忘 (V3.2) ==================== -->
-    <template v-else>
+    <!-- ==================== Tab 2: 物品与借还管理 ==================== -->
+    <LifeInventoryPanel v-else-if="activeTab === 'inventory'" />
+
+    <!-- ==================== Tab 3: 随手图文日记 ==================== -->
+    <DiaryPanel v-else-if="activeTab === 'diary'" />
+
+    <!-- ==================== Tab 6: 重要人脉与亲友备忘 (V3.2) ==================== -->
+    <template v-else-if="activeTab === 'people'">
       <NCard v-if="importantPeople.length === 0">
         <NEmpty description="暂无重要人脉备忘，记下家人、挚友、常看医生的生日与喜好，让管家温和提醒你问候" />
       </NCard>

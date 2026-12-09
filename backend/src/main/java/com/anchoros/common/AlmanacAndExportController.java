@@ -73,6 +73,13 @@ public class AlmanacAndExportController {
     private final LedgerImportRuleMapper ledgerImportRuleMapper;
     private final FocusSessionMapper focusSessionMapper;
     private final ButlerRuleConfigMapper butlerRuleConfigMapper;
+    private final DailyHealthLogMapper dailyHealthLogMapper;
+    private final HealthStandardMapper healthStandardMapper;
+    private final PersonalGoalMapper personalGoalMapper;
+    private final PersonalGoalTaskMapper personalGoalTaskMapper;
+    private final PersonalItemMapper personalItemMapper;
+    private final LoanRecordMapper loanRecordMapper;
+    private final DiaryEntryMapper diaryEntryMapper;
 
     public AlmanacAndExportController(
             MainlineGoalMapper goalMapper,
@@ -108,7 +115,14 @@ public class AlmanacAndExportController {
             LedgerBudgetMapper ledgerBudgetMapper,
             LedgerImportRuleMapper ledgerImportRuleMapper,
             FocusSessionMapper focusSessionMapper,
-            ButlerRuleConfigMapper butlerRuleConfigMapper
+            ButlerRuleConfigMapper butlerRuleConfigMapper,
+            DailyHealthLogMapper dailyHealthLogMapper,
+            HealthStandardMapper healthStandardMapper,
+            PersonalGoalMapper personalGoalMapper,
+            PersonalGoalTaskMapper personalGoalTaskMapper,
+            PersonalItemMapper personalItemMapper,
+            LoanRecordMapper loanRecordMapper,
+            DiaryEntryMapper diaryEntryMapper
     ) {
         this.goalMapper = goalMapper;
         this.taskMapper = taskMapper;
@@ -144,6 +158,13 @@ public class AlmanacAndExportController {
         this.ledgerImportRuleMapper = ledgerImportRuleMapper;
         this.focusSessionMapper = focusSessionMapper;
         this.butlerRuleConfigMapper = butlerRuleConfigMapper;
+        this.dailyHealthLogMapper = dailyHealthLogMapper;
+        this.healthStandardMapper = healthStandardMapper;
+        this.personalGoalMapper = personalGoalMapper;
+        this.personalGoalTaskMapper = personalGoalTaskMapper;
+        this.personalItemMapper = personalItemMapper;
+        this.loanRecordMapper = loanRecordMapper;
+        this.diaryEntryMapper = diaryEntryMapper;
     }
 
     public record ReminderItem(
@@ -444,6 +465,13 @@ public class AlmanacAndExportController {
         backup.put("healthIndicators", indicatorMapper.selectList(null));
         backup.put("focusSessions", focusSessionMapper.selectList(null));
         backup.put("butlerRuleConfigs", butlerRuleConfigMapper.selectList(null));
+        backup.put("dailyHealthLogs", dailyHealthLogMapper.selectList(null));
+        backup.put("healthStandards", healthStandardMapper.selectList(null));
+        backup.put("personalGoals", personalGoalMapper.selectList(null));
+        backup.put("personalGoalTasks", personalGoalTaskMapper.selectList(null));
+        backup.put("personalItems", personalItemMapper.selectList(null));
+        backup.put("loanRecords", loanRecordMapper.selectList(null));
+        backup.put("diaryEntries", diaryEntryMapper.selectList(null));
 
         String filename = "anchor-os-backup-" + LocalDate.now() + ".json";
         return ResponseEntity.ok()

@@ -273,6 +273,9 @@ function switchView(view) {
   } else if (view === 'mind') {
     workInitialTab.value = 'mind'
     activeView.value = 'work'
+  } else if (view === 'goals') {
+    workInitialTab.value = 'goals'
+    activeView.value = 'work'
   } else {
     if (view === 'work') {
       workInitialTab.value = 'milestones'
@@ -290,7 +293,7 @@ function openModule(target) {
     return
   }
   if (view === 'work') {
-    switchView(tab === 'pipeline' ? 'pipeline' : tab === 'mind' ? 'mind' : 'work')
+    switchView(tab === 'pipeline' ? 'pipeline' : tab === 'mind' ? 'mind' : tab === 'goals' ? 'goals' : 'work')
     return
   }
   if (view in viewTabs.value) {

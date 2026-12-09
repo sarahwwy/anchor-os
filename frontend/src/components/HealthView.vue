@@ -20,6 +20,7 @@ import { api } from '../api/client'
 import { ledgerApi } from '../api/ledger'
 import MedicationStockWidget from './MedicationStockWidget.vue'
 import HealthIndicatorView from './HealthIndicatorView.vue'
+import DailyHealthPanel from './DailyHealthPanel.vue'
 
 const props = defineProps({
   initialTab: { type: String, default: '' },
@@ -742,9 +743,10 @@ function submitWorkout() {
       </div>
     </section>
 
-    <!-- 域内 4 标签切换：病程流水线 / 全部就诊 / 用药与吃法 / 运动与体征 -->
+    <!-- 域内标签切换：日常健康 / 病程流水线 / 全部就诊 / 用药与吃法 / 指标趋势 / 运动与体征 -->
     <div class="flex-between" style="flex-wrap: wrap; gap: 10px">
-      <NTabs v-model:value="activeTab" type="segment" size="small" style="width: 680px; max-width: 100%">
+      <NTabs v-model:value="activeTab" type="segment" size="small" style="width: 780px; max-width: 100%">
+        <NTab name="daily">日常健康</NTab>
         <NTab name="cases">病程流水线 ({{ medicalCases.length }})</NTab>
         <NTab name="medical">全部就诊 ({{ medicalRecords.length }})</NTab>
         <NTab name="medications">用药与吃法 ({{ activeMedications.length }})</NTab>
@@ -762,7 +764,7 @@ function submitWorkout() {
         <NButton v-else-if="activeTab === 'medications'" type="primary" size="small" @click="openCreateMed(null)">
           + 添加用药提醒
         </NButton>
-        <NButton v-else type="primary" size="small" @click="openCreateWorkout">
+        <NButton v-else-if="activeTab === 'workouts'" type="primary" size="small" @click="openCreateWorkout">
           + 记录本次运动
         </NButton>
       </div>
@@ -1352,11 +1354,14 @@ function submitWorkout() {
       </NCard>
     </template>
 
+    <!-- Tab 0: 日常轻健康打卡与标准 -->
+    <DailyHealthPanel v-else-if="activeTab === 'daily'" />
+
     <!-- Tab 4: 体检指标趋势 -->
     <HealthIndicatorView v-else-if="activeTab === 'indicators'" />
 
-    <!-- ==================== Tab 4: 运动与体征记录 ==================== -->
-    <template v-else>
+    <!-- ==================== Tab 5: 运动与体征记录 ==================== -->
+    <template v-else-if="activeTab === 'workouts'">
       <div class="grid-3">
         <NCard :bordered="true" content-style="padding: 16px 18px;">
           <div class="muted" style="font-size: 12.5px">累计运动次数</div>

@@ -3,6 +3,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { NButton, NCard, NCheckbox, NEmpty, NInput, NProgress, NTab, NTabs, NTag } from 'naive-ui'
 import MindView from './MindView.vue'
 import PipelineView from './PipelineView.vue'
+import PersonalGoalsPanel from './PersonalGoalsPanel.vue'
 
 const props = defineProps({
   goal: { type: Object, required: true },
@@ -106,10 +107,11 @@ function submitStep(milestoneId) {
       </div>
     </section>
 
-    <!-- 思维与工作 3 大标签：阶段里程碑 / 想法与学习 / 求职投递看板 -->
+    <!-- 思维与工作 4 大标签：阶段里程碑 / 并行目标 / 想法与学习 / 求职投递看板 -->
     <div class="flex-between">
-      <NTabs v-model:value="activeTab" type="segment" size="small" style="width: 480px; max-width: 100%">
+      <NTabs v-model:value="activeTab" type="segment" size="small" style="width: 580px; max-width: 100%">
         <NTab name="milestones">阶段里程碑 ({{ milestones.length }})</NTab>
+        <NTab name="goals">并行目标</NTab>
         <NTab name="mind">想法与学习 ({{ parkedCount }})</NTab>
         <NTab name="pipeline">求职投递看板 ({{ jobs.length }})</NTab>
       </NTabs>
@@ -196,7 +198,10 @@ function submitStep(milestoneId) {
       </div>
     </template>
 
-    <!-- Tab 2: 想法孵化、知识沉淀与学习主题 -->
+    <!-- Tab 2: 并行目标与子任务拆解 -->
+    <PersonalGoalsPanel v-else-if="activeTab === 'goals'" />
+
+    <!-- Tab 3: 想法孵化、知识沉淀与学习主题 -->
     <MindView
       v-else-if="activeTab === 'mind'"
       :thoughts="thoughts"
@@ -217,9 +222,9 @@ function submitStep(milestoneId) {
       @delete-learning="(id) => emit('delete-learning', id)"
     />
 
-    <!-- Tab 3: 求职投递看板 -->
+    <!-- Tab 4: 求职投递看板 -->
     <PipelineView
-      v-else
+      v-else-if="activeTab === 'pipeline'"
       :jobs="jobs"
       @create-job="(p) => emit('create-job', p)"
       @update-job="(p) => emit('update-job', p)"

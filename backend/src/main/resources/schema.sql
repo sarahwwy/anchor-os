@@ -534,6 +534,96 @@ CREATE TABLE IF NOT EXISTS butler_rule_logs (
 );
 CREATE INDEX IF NOT EXISTS idx_butler_rule_logs_time ON butler_rule_logs (executed_at);
 
+-- V3.8 Stage B: 日常轻量健康打卡、多目标并行管理、物品清单、借还记录与图文日记
+CREATE TABLE IF NOT EXISTS daily_health_logs (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    log_date DATE NOT NULL UNIQUE,
+    steps INT NULL,
+    sleep_hours DOUBLE NULL,
+    sleep_quality INT NULL,
+    water_ml INT NULL,
+    weight_kg DOUBLE NULL,
+    diet_note VARCHAR(500),
+    diet_images VARCHAR(1000),
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_daily_health_date ON daily_health_logs (log_date);
+
+CREATE TABLE IF NOT EXISTS health_standards (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    standard_key VARCHAR(40) NOT NULL UNIQUE,
+    name VARCHAR(60) NOT NULL,
+    target_value DOUBLE NOT NULL,
+    unit VARCHAR(20),
+    updated_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS personal_goals (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(120) NOT NULL,
+    description VARCHAR(500),
+    category VARCHAR(40),
+    status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
+    deadline DATE NULL,
+    progress_percent INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS personal_goal_tasks (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    goal_id BIGINT NOT NULL,
+    title VARCHAR(200) NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'TODO',
+    sort_order INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMP NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_goal_tasks_gid ON personal_goal_tasks (goal_id);
+
+CREATE TABLE IF NOT EXISTS personal_items (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(120) NOT NULL,
+    category VARCHAR(40),
+    quantity INT NOT NULL DEFAULT 1,
+    location VARCHAR(120),
+    status VARCHAR(20) NOT NULL DEFAULT 'IN_USE',
+    purchase_date DATE NULL,
+    price DECIMAL(12,2) NULL,
+    notes VARCHAR(300),
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS loan_records (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    item_id BIGINT NULL,
+    item_name VARCHAR(120) NOT NULL,
+    direction VARCHAR(16) NOT NULL DEFAULT 'LEND',
+    counterparty VARCHAR(80) NOT NULL,
+    loan_date DATE NOT NULL,
+    due_date DATE NULL,
+    return_date DATE NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'OUT',
+    notes VARCHAR(300),
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_loan_status ON loan_records (status);
+
+CREATE TABLE IF NOT EXISTS diary_entries (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    diary_date DATE NOT NULL,
+    title VARCHAR(120) NOT NULL,
+    content TEXT NOT NULL,
+    mood VARCHAR(32),
+    weather VARCHAR(32),
+    image_urls VARCHAR(1500),
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_diary_date ON diary_entries (diary_date);
+
 
 
 
