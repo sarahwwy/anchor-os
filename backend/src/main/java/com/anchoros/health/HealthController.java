@@ -31,7 +31,23 @@ public class HealthController {
             @Size(max = 120) String emergencyContact
     ) {}
 
+    public record SaveCaseRequest(
+            @NotBlank(message = "病程名称不能为空") @Size(max = 140) String title,
+            @Size(max = 24) String stage,
+            @Size(max = 120) String primaryHospital,
+            @Size(max = 80) String primaryDepartment,
+            @Size(max = 60) String primaryDoctor,
+            LocalDate startDate,
+            LocalDate nextFollowUpDate,
+            @Size(max = 1000) String summary,
+            @Size(max = 800) String attentionNotes
+    ) {}
+
+    public record UpdateCaseStageRequest(@NotBlank String stage) {}
+
     public record SaveMedicalRequest(
+            Long caseId,
+            @Size(max = 24) String visitStage,
             LocalDate visitDate,
             @Size(max = 24) String recordType,
             @Size(max = 120) String diseaseName,
@@ -41,6 +57,7 @@ public class HealthController {
             Double costAmount,
             @Size(max = 500) String symptoms,
             @Size(max = 500) String diagnosis,
+            @Size(max = 500) String keyIndicators,
             @Size(max = 800) String medications,
             LocalDate followUpDate,
             @Size(max = 2000) String attachmentUrls,
@@ -83,6 +100,47 @@ public class HealthController {
         ));
     }
 
+    // ==================== 长期病程 / 诊疗流水线 ====================
+
+    @GetMapping("/cases")
+    public ApiResponse<List<HealthService.MedicalCaseDetail>> listCases() {
+        return ApiResponse.ok(healthService.listMedicalCases());
+    }
+
+    @PostMapping("/cases")
+    public ApiResponse<MedicalCase> createCase(@Valid @RequestBody SaveCaseRequest req) {
+        return ApiResponse.ok(healthService.createMedicalCase(
+                req.title(), req.stage(), req.primaryHospital(), req.primaryDepartment(),
+                req.primaryDoctor(), req.startDate(), req.nextFollowUpDate(),
+                req.summary(), req.attentionNotes()
+        ));
+    }
+
+    @PutMapping("/cases/{id}")
+    public ApiResponse<MedicalCase> updateCase(@PathVariable Long id, @Valid @RequestBody SaveCaseRequest req) {
+        return ApiResponse.ok(healthService.updateMedicalCase(
+                id, req.title(), req.stage(), req.primaryHospital(), req.primaryDepartment(),
+                req.primaryDoctor(), req.startDate(), req.nextFollowUpDate(),
+                req.summary(), req.attentionNotes()
+        ));
+    }
+
+    @PatchMapping("/cases/{id}/stage")
+    public ApiResponse<MedicalCase> updateCaseStage(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateCaseStageRequest req
+    ) {
+        return ApiResponse.ok(healthService.updateMedicalCaseStage(id, req.stage()));
+    }
+
+    @DeleteMapping("/cases/{id}")
+    public ApiResponse<Void> deleteCase(@PathVariable Long id) {
+        healthService.deleteMedicalCase(id);
+        return ApiResponse.ok();
+    }
+
+    // ==================== 单次就诊与体检 ====================
+
     @GetMapping("/medical")
     public ApiResponse<List<MedicalRecord>> listMedical() {
         return ApiResponse.ok(healthService.listMedicalRecords());
@@ -91,8 +149,9 @@ public class HealthController {
     @PostMapping("/medical")
     public ApiResponse<MedicalRecord> createMedical(@Valid @RequestBody SaveMedicalRequest req) {
         return ApiResponse.ok(healthService.createMedicalRecord(
-                req.visitDate(), req.recordType(), req.diseaseName(), req.hospital(), req.department(),
-                req.doctorName(), req.costAmount(), req.symptoms(), req.diagnosis(), req.medications(),
+                req.caseId(), req.visitStage(), req.visitDate(), req.recordType(), req.diseaseName(),
+                req.hospital(), req.department(), req.doctorName(), req.costAmount(),
+                req.symptoms(), req.diagnosis(), req.keyIndicators(), req.medications(),
                 req.followUpDate(), req.attachmentUrls(), req.notes()
         ));
     }
@@ -100,8 +159,9 @@ public class HealthController {
     @PutMapping("/medical/{id}")
     public ApiResponse<MedicalRecord> updateMedical(@PathVariable Long id, @Valid @RequestBody SaveMedicalRequest req) {
         return ApiResponse.ok(healthService.updateMedicalRecord(
-                id, req.visitDate(), req.recordType(), req.diseaseName(), req.hospital(), req.department(),
-                req.doctorName(), req.costAmount(), req.symptoms(), req.diagnosis(), req.medications(),
+                id, req.caseId(), req.visitStage(), req.visitDate(), req.recordType(), req.diseaseName(),
+                req.hospital(), req.department(), req.doctorName(), req.costAmount(),
+                req.symptoms(), req.diagnosis(), req.keyIndicators(), req.medications(),
                 req.followUpDate(), req.attachmentUrls(), req.notes()
         ));
     }
@@ -111,6 +171,8 @@ public class HealthController {
         healthService.deleteMedicalRecord(id);
         return ApiResponse.ok();
     }
+
+    // ==================== 结构化用药与服药打卡 ====================
 
     @GetMapping("/medications")
     public ApiResponse<List<HealthService.MedicationPlanView>> listMedications(
@@ -154,6 +216,8 @@ public class HealthController {
     ) {
         return ApiResponse.ok(healthService.toggleMedicationDose(id, slot, date));
     }
+
+    // ==================== 运动与体征 ====================
 
     @GetMapping("/workouts")
     public ApiResponse<List<WorkoutLog>> listWorkouts() {

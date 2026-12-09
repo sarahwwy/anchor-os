@@ -44,6 +44,7 @@ public class AlmanacAndExportController {
     private final LearningTopicMapper learningMapper;
     private final JobApplicationMapper jobMapper;
     private final HealthProfileMapper healthProfileMapper;
+    private final MedicalCaseMapper medicalCaseMapper;
     private final MedicalRecordMapper medicalMapper;
     private final MedicationPlanMapper medPlanMapper;
     private final MedicationLogMapper medLogMapper;
@@ -67,6 +68,7 @@ public class AlmanacAndExportController {
             LearningTopicMapper learningMapper,
             JobApplicationMapper jobMapper,
             HealthProfileMapper healthProfileMapper,
+            MedicalCaseMapper medicalCaseMapper,
             MedicalRecordMapper medicalMapper,
             MedicationPlanMapper medPlanMapper,
             MedicationLogMapper medLogMapper,
@@ -89,6 +91,7 @@ public class AlmanacAndExportController {
         this.learningMapper = learningMapper;
         this.jobMapper = jobMapper;
         this.healthProfileMapper = healthProfileMapper;
+        this.medicalCaseMapper = medicalCaseMapper;
         this.medicalMapper = medicalMapper;
         this.medPlanMapper = medPlanMapper;
         this.medLogMapper = medLogMapper;
@@ -317,7 +320,7 @@ public class AlmanacAndExportController {
     public ResponseEntity<Map<String, Object>> exportBackup() {
         Map<String, Object> backup = new LinkedHashMap<>();
         backup.put("app", "AnchorOS Personal Life OS");
-        backup.put("version", "V2.5");
+        backup.put("version", "V2.6");
         backup.put("exportedAt", Instant.now().toString());
         backup.put("mainlineGoals", goalMapper.selectList(null));
         backup.put("focusTasks", taskMapper.selectList(null));
@@ -328,6 +331,7 @@ public class AlmanacAndExportController {
         backup.put("learningTopics", learningMapper.selectList(null));
         backup.put("jobApplications", jobMapper.selectList(null));
         backup.put("healthProfiles", healthProfileMapper.selectList(null));
+        backup.put("medicalCases", medicalCaseMapper.selectList(null));
         backup.put("medicalRecords", medicalMapper.selectList(null));
         backup.put("medicationPlans", medPlanMapper.selectList(null));
         backup.put("medicationLogs", medLogMapper.selectList(null));

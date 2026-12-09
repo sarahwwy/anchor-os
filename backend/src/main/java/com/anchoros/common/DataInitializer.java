@@ -5,6 +5,8 @@ import com.anchoros.finance.FinanceService;
 import com.anchoros.finance.RecurringSubscriptionMapper;
 import com.anchoros.health.HealthProfileMapper;
 import com.anchoros.health.HealthService;
+import com.anchoros.health.MedicalCase;
+import com.anchoros.health.MedicalCaseMapper;
 import com.anchoros.health.MedicalRecord;
 import com.anchoros.health.MedicalRecordMapper;
 import com.anchoros.health.MedicationPlanMapper;
@@ -53,6 +55,7 @@ public class DataInitializer implements CommandLineRunner {
     private final HabitMapper habitMapper;
     private final DailyReviewMapper reviewMapper;
     private final HealthProfileMapper healthProfileMapper;
+    private final MedicalCaseMapper medicalCaseMapper;
     private final MedicalRecordMapper medicalMapper;
     private final MedicationPlanMapper medPlanMapper;
     private final WorkoutLogMapper workoutMapper;
@@ -83,6 +86,7 @@ public class DataInitializer implements CommandLineRunner {
             HabitMapper habitMapper,
             DailyReviewMapper reviewMapper,
             HealthProfileMapper healthProfileMapper,
+            MedicalCaseMapper medicalCaseMapper,
             MedicalRecordMapper medicalMapper,
             MedicationPlanMapper medPlanMapper,
             WorkoutLogMapper workoutMapper,
@@ -111,6 +115,7 @@ public class DataInitializer implements CommandLineRunner {
         this.habitMapper = habitMapper;
         this.reviewMapper = reviewMapper;
         this.healthProfileMapper = healthProfileMapper;
+        this.medicalCaseMapper = medicalCaseMapper;
         this.medicalMapper = medicalMapper;
         this.medPlanMapper = medPlanMapper;
         this.workoutMapper = workoutMapper;
@@ -315,9 +320,98 @@ public class DataInitializer implements CommandLineRunner {
             healthService.updateProfile("O 型", 168.0, 56.5, "青霉素不过敏，轻微花粉过敏", "无慢病史", "维生素 D3（每日 1 粒）", "家人紧急联系人");
         }
 
+        MedicalCase dentalCase = null;
+        MedicalCase throatCase = null;
+        if (medicalCaseMapper.selectCount(null) == 0) {
+            dentalCase = healthService.createMedicalCase(
+                    "左上第一磨牙根管治疗与全瓷冠修复",
+                    "FOLLOW_UP",
+                    "口腔专科医院",
+                    "牙体牙髓科",
+                    "陈明 医师",
+                    today.minusDays(28),
+                    today.plusDays(10),
+                    "已完成 3 步标准根管治疗（初诊开髓 → 根管预备封药 → 根管充填取模），目前等待全瓷冠加工完成后戴冠收尾。",
+                    "戴冠前避免用左侧咬硬物，饭后及时使用牙线清洁；下次戴冠预计耗时 40 分钟。"
+            );
+            throatCase = healthService.createMedicalCase(
+                    "换季急性咽喉炎诊治",
+                    "TREATING",
+                    "市第一人民医院",
+                    "耳鼻喉科",
+                    "李华 副主任医师",
+                    today.minusDays(2),
+                    today.plusDays(5),
+                    "当前按 7 天疗程服用蓝芩口服液与蒲地蓝消炎片，观察咽痛与扁桃体充血消退情况。",
+                    "近一周忌辛辣冰饮，多喝温水，若 5 天后仍痛需复查血常规。"
+            );
+        }
+
         MedicalRecord recentOutpatient = null;
         if (medicalMapper.selectCount(null) == 0) {
+            Long throatCaseId = throatCase != null ? throatCase.getId() : null;
+            Long dentalCaseId = dentalCase != null ? dentalCase.getId() : null;
+
+            // 流水线 1：左上第一磨牙根管治疗（3 次连续节点）
+            healthService.createMedicalRecord(
+                    dentalCaseId,
+                    "INITIAL",
+                    today.minusDays(28),
+                    "DENTAL",
+                    "左上磨牙冷热痛初诊",
+                    "口腔专科医院",
+                    "牙体牙髓科",
+                    "陈明 医师",
+                    480.0,
+                    "左上后牙喝冷水酸痛、夜间轻微自发痛",
+                    "左上第一磨牙深龋继发急性牙髓炎",
+                    "牙片示近髓深龋，根尖周未见明显暗影",
+                    "局麻下开髓引流 + 失活封药",
+                    today.minusDays(18),
+                    "",
+                    "开髓后疼痛明显缓解，约 10 天后二次复诊清理根管。"
+            );
+            healthService.createMedicalRecord(
+                    dentalCaseId,
+                    "TREATMENT",
+                    today.minusDays(18),
+                    "DENTAL",
+                    "根管预备与消炎封药",
+                    "口腔专科医院",
+                    "牙体牙髓科",
+                    "陈明 医师",
+                    620.0,
+                    "无明显自发痛，咬合偶有轻微胀感",
+                    "3 根管长度测定与机用镍钛预备完成",
+                    "根测长度稳定，根管内无渗出液",
+                    "氢氧化钙糊剂封药消毒",
+                    today.minusDays(7),
+                    "",
+                    "封药期间切勿咬硬物，避免暂封材料脱落。"
+            );
+            healthService.createMedicalRecord(
+                    dentalCaseId,
+                    "FOLLOW_UP",
+                    today.minusDays(7),
+                    "DENTAL",
+                    "根管充填与全瓷冠取模",
+                    "口腔专科医院",
+                    "牙体牙髓科",
+                    "陈明 医师",
+                    1850.0,
+                    "无扣痛、无咬合不适，恢复良好",
+                    "热牙胶严密充填 + 数字化口扫取模",
+                    "试片示根充恰填，边缘密合",
+                    "定制威兰德全瓷牙冠（加工周期约 14 天）",
+                    today.plusDays(10),
+                    "",
+                    "加工完成后医院短信通知预约戴冠，即完成全部疗程。"
+            );
+
+            // 流水线 2：换季急性咽喉炎诊治
             recentOutpatient = healthService.createMedicalRecord(
+                    throatCaseId,
+                    "INITIAL",
                     today.minusDays(2),
                     "OUTPATIENT",
                     "换季急性咽喉炎",
@@ -327,12 +421,17 @@ public class DataInitializer implements CommandLineRunner {
                     168.5,
                     "咽部干痛、吞咽异物感、轻微咳嗽",
                     "急性咽喉炎（轻度扁桃体充血）",
+                    "体温 37.1°C · 咽后壁充血 · 扁桃体 I 度",
                     "蓝芩口服液（每日3次，饭后半小时温水送服）+ 蒲地蓝消炎片（每日2次，每次3片），疗程 7 天",
                     today.plusDays(5),
                     "",
                     "医生嘱咐近一周忌辛辣冰饮，多喝温水，若 5 天后仍痛需复查血常规。"
             );
+
+            // 独立记录：年度常规体检
             healthService.createMedicalRecord(
+                    null,
+                    "EXAM",
                     today.minusDays(45),
                     "CHECKUP",
                     "2026 年度全面体检",
@@ -342,25 +441,11 @@ public class DataInitializer implements CommandLineRunner {
                     980.0,
                     "常规年度体检",
                     "血常规、肝肾功能、血糖均正常；轻度维生素 D 偏低、颈椎曲度略直",
+                    "空腹血糖 4.9 · 25-羟维生素D 18.6 ng/mL(偏低)",
                     "每日补充维生素 D3（1 粒，随早餐服用），每小时起身活动颈肩",
                     today.plusMonths(10),
                     "",
                     "整体健康状况良好，来年复查维生素 D 指标。"
-            );
-            healthService.createMedicalRecord(
-                    today.minusDays(12),
-                    "DENTAL",
-                    "年度洁牙与口腔检查",
-                    "口腔专科医院",
-                    "牙体牙髓科",
-                    "陈明 医师",
-                    260.0,
-                    "常规年度洁牙与口腔检查",
-                    "轻度牙结石，已完成超声波洁牙，无新增龋齿",
-                    "含氟牙膏 + 每日牙线",
-                    today.plusMonths(6),
-                    "",
-                    "医生建议每半年洗牙检查一次。"
             );
         }
 

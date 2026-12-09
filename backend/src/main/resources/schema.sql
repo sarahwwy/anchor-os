@@ -139,8 +139,25 @@ CREATE TABLE IF NOT EXISTS health_profiles (
     updated_at TIMESTAMP NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS medical_cases (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(140) NOT NULL,
+    stage VARCHAR(24) NOT NULL DEFAULT 'INITIAL',
+    primary_hospital VARCHAR(120),
+    primary_department VARCHAR(80),
+    primary_doctor VARCHAR(60),
+    start_date DATE,
+    next_follow_up_date DATE,
+    summary VARCHAR(1000),
+    attention_notes VARCHAR(800),
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS medical_records (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    case_id BIGINT,
+    visit_stage VARCHAR(24) DEFAULT 'INITIAL',
     visit_date DATE NOT NULL,
     record_type VARCHAR(24) NOT NULL DEFAULT 'OUTPATIENT',
     disease_name VARCHAR(120),
@@ -150,6 +167,7 @@ CREATE TABLE IF NOT EXISTS medical_records (
     cost_amount DOUBLE,
     symptoms VARCHAR(500),
     diagnosis VARCHAR(500),
+    key_indicators VARCHAR(500),
     medications VARCHAR(800),
     follow_up_date DATE,
     attachment_urls VARCHAR(2000),

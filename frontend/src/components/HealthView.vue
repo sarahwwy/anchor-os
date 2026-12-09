@@ -20,6 +20,7 @@ import { api } from '../api/client'
 
 const props = defineProps({
   profile: { type: Object, required: true },
+  medicalCases: { type: Array, default: () => [] },
   medicalRecords: { type: Array, required: true },
   medications: { type: Array, default: () => [] },
   workouts: { type: Array, required: true },
@@ -27,6 +28,10 @@ const props = defineProps({
 
 const emit = defineEmits([
   'update-profile',
+  'create-case',
+  'update-case',
+  'update-case-stage',
+  'delete-case',
   'create-medical',
   'update-medical',
   'delete-medical',
@@ -40,7 +45,8 @@ const emit = defineEmits([
 ])
 
 const message = useMessage()
-const activeTab = ref('medical')
+const activeTab = ref('cases')
+const caseStageFilter = ref('ALL')
 const medicalTypeFilter = ref('ALL')
 
 // ==================== Health Profile Modal ====================
@@ -80,6 +86,151 @@ function openProfileModal() {
 function submitProfile() {
   emit('update-profile', { ...profileForm.value })
   showProfileModal.value = false
+}
+
+// ==================== Medical Cases (长期病程流水线) ====================
+const caseStages = [
+  { key: 'INITIAL', label: '初诊排查', tagType: 'warning' },
+  { key: 'TREATING', label: '治疗用药中', tagType: 'info' },
+  { key: 'FOLLOW_UP', label: '复查随访中', tagType: 'info' },
+  { key: 'RECOVERED', label: '已康复结案', tagType: 'success' },
+]
+
+const caseStageOptions = caseStages.map((s) => ({ value: s.key, label: s.label }))
+
+const visitStageOptions = [
+  { value: 'INITIAL', label: '初诊' },
+  { value: 'EXAM', label: '专项检查' },
+  { value: 'TREATMENT', label: '治疗操作' },
+  { value: 'FOLLOW_UP', label: '复诊调药' },
+  { value: 'RECHECK', label: '结案复查' },
+]
+
+function caseStageLabel(k) {
+  return caseStages.find((s) => s.key === k)?.label || k
+}
+
+function caseStageTag(k) {
+  return caseStages.find((s) => s.key === k)?.tagType || 'default'
+}
+
+function caseStageIndex(k) {
+  const idx = caseStages.findIndex((s) => s.key === k)
+  return idx >= 0 ? idx : 0
+}
+
+function visitStageLabel(k) {
+  return visitStageOptions.find((s) => s.value === k)?.label || '就诊'
+}
+
+function visitStageTag(k) {
+  return { INITIAL: 'warning', EXAM: 'info', TREATMENT: 'error', FOLLOW_UP: 'info', RECHECK: 'success' }[k] || 'default'
+}
+
+const filteredCases = computed(() => {
+  if (caseStageFilter.value === 'ALL') return props.medicalCases
+  return props.medicalCases.filter((c) => c.stage === caseStageFilter.value)
+})
+
+const caseSelectOptions = computed(() => [
+  { value: null, label: '独立单次就诊 / 体检（不归属长期病程）' },
+  ...props.medicalCases.map((c) => ({
+    value: c.id,
+    label: `${c.title}（${caseStageLabel(c.stage)}）`,
+  })),
+])
+
+function caseTitleById(caseId) {
+  if (!caseId) return null
+  return props.medicalCases.find((c) => c.id === caseId)?.title || null
+}
+
+const showCaseModal = ref(false)
+const editingCaseId = ref(null)
+const caseForm = ref({
+  title: '',
+  stage: 'INITIAL',
+  primaryHospital: '',
+  primaryDepartment: '',
+  primaryDoctor: '',
+  startDate: '',
+  nextFollowUpDate: '',
+  summary: '',
+  attentionNotes: '',
+})
+
+function openCreateCase() {
+  editingCaseId.value = null
+  caseForm.value = {
+    title: '',
+    stage: 'INITIAL',
+    primaryHospital: '',
+    primaryDepartment: '',
+    primaryDoctor: '',
+    startDate: new Date().toISOString().slice(0, 10),
+    nextFollowUpDate: '',
+    summary: '',
+    attentionNotes: '',
+  }
+  showCaseModal.value = true
+}
+
+function openEditCase(c) {
+  editingCaseId.value = c.id
+  caseForm.value = {
+    title: c.title || '',
+    stage: c.stage || 'INITIAL',
+    primaryHospital: c.primaryHospital || '',
+    primaryDepartment: c.primaryDepartment || '',
+    primaryDoctor: c.primaryDoctor || '',
+    startDate: c.startDate || '',
+    nextFollowUpDate: c.nextFollowUpDate || '',
+    summary: c.summary || '',
+    attentionNotes: c.attentionNotes || '',
+  }
+  showCaseModal.value = true
+}
+
+function submitCase() {
+  if (!caseForm.value.title.trim()) return
+  const payload = {
+    title: caseForm.value.title.trim(),
+    stage: caseForm.value.stage,
+    primaryHospital: caseForm.value.primaryHospital.trim(),
+    primaryDepartment: caseForm.value.primaryDepartment.trim(),
+    primaryDoctor: caseForm.value.primaryDoctor.trim(),
+    startDate: caseForm.value.startDate || null,
+    nextFollowUpDate: caseForm.value.nextFollowUpDate || null,
+    summary: caseForm.value.summary.trim(),
+    attentionNotes: caseForm.value.attentionNotes.trim(),
+  }
+  if (editingCaseId.value) {
+    emit('update-case', { id: editingCaseId.value, ...payload })
+  } else {
+    emit('create-case', payload)
+  }
+  showCaseModal.value = false
+}
+
+function addCaseFollowUpMemo(c) {
+  emit('create-reminder', {
+    title: `病程复查：${c.title}`,
+    content: [
+      c.primaryHospital ? `主诊医院：${c.primaryHospital} ${c.primaryDepartment || ''}` : '',
+      c.primaryDoctor ? `主治医生：${c.primaryDoctor}` : '',
+      c.attentionNotes ? `注意事项：${c.attentionNotes}` : '',
+      '备忘：携带医保卡、历史检查报告与本次对比指标。',
+    ]
+      .filter(Boolean)
+      .join('\n'),
+    category: 'MEDICAL',
+    remindDate: c.nextFollowUpDate || new Date().toISOString().slice(0, 10),
+    remindTime: '09:00',
+    repeatRule: 'NONE',
+    priority: 'HIGH',
+    pinned: true,
+    attachmentUrls: '',
+  })
 }
 
 // ==================== Medical Records ====================
@@ -128,6 +279,8 @@ const showMedicalModal = ref(false)
 const editingMedicalId = ref(null)
 const uploadingFile = ref(false)
 const medicalForm = ref({
+  caseId: null,
+  visitStage: 'INITIAL',
   visitDate: '',
   recordType: 'OUTPATIENT',
   diseaseName: '',
@@ -137,6 +290,7 @@ const medicalForm = ref({
   costAmount: null,
   symptoms: '',
   diagnosis: '',
+  keyIndicators: '',
   medications: '',
   followUpDate: '',
   createFollowUpReminder: true,
@@ -145,18 +299,25 @@ const medicalForm = ref({
   inlineDrugs: [],
 })
 
-function openCreateMedical() {
+function openCreateMedical(presetCase = null) {
   editingMedicalId.value = null
+  const isFollowUp = Boolean(presetCase && (presetCase.records?.length || 0) > 0)
   medicalForm.value = {
+    caseId: presetCase ? presetCase.id : null,
+    visitStage: isFollowUp ? 'FOLLOW_UP' : 'INITIAL',
     visitDate: new Date().toISOString().slice(0, 10),
-    recordType: 'OUTPATIENT',
-    diseaseName: '',
-    hospital: '',
-    department: '',
-    doctorName: '',
+    recordType:
+      presetCase?.primaryDepartment?.includes('牙') || presetCase?.primaryHospital?.includes('口腔')
+        ? 'DENTAL'
+        : 'OUTPATIENT',
+    diseaseName: presetCase ? `${presetCase.title}${isFollowUp ? ' · 复诊' : ''}` : '',
+    hospital: presetCase?.primaryHospital || '',
+    department: presetCase?.primaryDepartment || '',
+    doctorName: presetCase?.primaryDoctor || '',
     costAmount: null,
     symptoms: '',
     diagnosis: '',
+    keyIndicators: '',
     medications: '',
     followUpDate: '',
     createFollowUpReminder: true,
@@ -170,6 +331,8 @@ function openCreateMedical() {
 function openEditMedical(rec) {
   editingMedicalId.value = rec.id
   medicalForm.value = {
+    caseId: rec.caseId ?? null,
+    visitStage: rec.visitStage || 'INITIAL',
     visitDate: rec.visitDate || '',
     recordType: rec.recordType || 'OUTPATIENT',
     diseaseName: rec.diseaseName || '',
@@ -179,6 +342,7 @@ function openEditMedical(rec) {
     costAmount: rec.costAmount ?? null,
     symptoms: rec.symptoms || '',
     diagnosis: rec.diagnosis || '',
+    keyIndicators: rec.keyIndicators || '',
     medications: rec.medications || '',
     followUpDate: rec.followUpDate || '',
     createFollowUpReminder: false,
@@ -234,6 +398,8 @@ function addDaysIso(baseIso, days) {
 function submitMedical() {
   if (!medicalForm.value.hospital.trim()) return
   const payload = {
+    caseId: medicalForm.value.caseId || null,
+    visitStage: medicalForm.value.visitStage,
     visitDate: medicalForm.value.visitDate || null,
     recordType: medicalForm.value.recordType,
     diseaseName: medicalForm.value.diseaseName.trim(),
@@ -243,6 +409,7 @@ function submitMedical() {
     costAmount: medicalForm.value.costAmount != null ? Number(medicalForm.value.costAmount) : null,
     symptoms: medicalForm.value.symptoms.trim(),
     diagnosis: medicalForm.value.diagnosis.trim(),
+    keyIndicators: medicalForm.value.keyIndicators.trim(),
     medications: medicalForm.value.medications.trim(),
     followUpDate: medicalForm.value.followUpDate || null,
     attachmentUrls: medicalForm.value.attachments.join(','),
@@ -544,16 +711,20 @@ function submitWorkout() {
       </div>
     </section>
 
-    <!-- 域内 3 标签切换：就医与体检 / 用药与吃法提醒 / 运动与体征 -->
+    <!-- 域内 4 标签切换：病程流水线 / 全部就诊 / 用药与吃法 / 运动与体征 -->
     <div class="flex-between" style="flex-wrap: wrap; gap: 10px">
-      <NTabs v-model:value="activeTab" type="segment" size="small" style="width: 480px; max-width: 100%">
-        <NTab name="medical">就医与体检 ({{ medicalRecords.length }})</NTab>
+      <NTabs v-model:value="activeTab" type="segment" size="small" style="width: 580px; max-width: 100%">
+        <NTab name="cases">病程流水线 ({{ medicalCases.length }})</NTab>
+        <NTab name="medical">全部就诊 ({{ medicalRecords.length }})</NTab>
         <NTab name="medications">用药与吃法 ({{ activeMedications.length }})</NTab>
         <NTab name="workouts">运动与体征 ({{ workouts.length }})</NTab>
       </NTabs>
 
       <div class="flex-row" style="gap: 8px">
-        <NButton v-if="activeTab === 'medical'" type="primary" size="small" @click="openCreateMedical">
+        <NButton v-if="activeTab === 'cases'" type="primary" size="small" @click="openCreateCase">
+          + 新建长期病程
+        </NButton>
+        <NButton v-else-if="activeTab === 'medical'" type="primary" size="small" @click="openCreateMedical(null)">
           + 记录看病 / 体检
         </NButton>
         <NButton v-else-if="activeTab === 'medications'" type="primary" size="small" @click="openCreateMed(null)">
@@ -565,8 +736,297 @@ function submitWorkout() {
       </div>
     </div>
 
-    <!-- ==================== Tab 1: 看病就医与体检档案 ==================== -->
-    <template v-if="activeTab === 'medical'">
+    <!-- ==================== Tab 1: 长期病程 / 诊疗流水线 ==================== -->
+    <template v-if="activeTab === 'cases'">
+      <div class="flex-between" style="flex-wrap: wrap; gap: 10px">
+        <div class="flex-row" style="gap: 6px; flex-wrap: wrap">
+          <NTag
+            v-for="opt in [{ key: 'ALL', label: '全部病程' }, ...caseStages]"
+            :key="opt.key"
+            checkable
+            :checked="caseStageFilter === opt.key"
+            @update:checked="caseStageFilter = opt.key"
+          >
+            {{ opt.label }}
+          </NTag>
+        </div>
+        <span class="muted" style="font-size: 12.5px">
+          将同一疾病的初诊、化验、治疗与多次复诊串联成完整时间轴，随时追溯指标变化
+        </span>
+      </div>
+
+      <NCard v-if="filteredCases.length === 0">
+        <NEmpty description="暂无长期病程流水线，点击右上角「+ 新建长期病程」管理慢病、牙科或持续复诊疗程" />
+      </NCard>
+
+      <div v-else style="display: flex; flex-direction: column; gap: 18px">
+        <NCard v-for="c in filteredCases" :key="c.id" :bordered="true" content-style="padding: 20px 22px;">
+          <!-- 病程头部 -->
+          <div class="flex-between-start" style="gap: 12px; margin-bottom: 14px; flex-wrap: wrap">
+            <div style="min-width: 240px; flex: 1">
+              <div class="flex-row" style="gap: 8px; flex-wrap: wrap; margin-bottom: 5px">
+                <NTag size="small" :type="caseStageTag(c.stage)" :bordered="false">
+                  {{ caseStageLabel(c.stage) }}
+                </NTag>
+                <h3 style="margin: 0; font-size: 17px; font-weight: 600">{{ c.title }}</h3>
+                <NTag v-if="c.nextFollowUpDate && c.stage !== 'RECOVERED'" size="small" type="warning" :bordered="false" class="tnum">
+                  下次复查 {{ c.nextFollowUpDate }}
+                </NTag>
+              </div>
+              <div class="flex-row muted tnum" style="gap: 14px; font-size: 12.5px; flex-wrap: wrap">
+                <span v-if="c.startDate">起病/首诊：{{ c.startDate }}</span>
+                <span v-if="c.primaryHospital">主诊：<strong style="color: var(--ink-2); font-weight: 500">{{ c.primaryHospital }}</strong>{{ c.primaryDepartment ? ` · ${c.primaryDepartment}` : '' }}</span>
+                <span v-if="c.primaryDoctor">医生：{{ c.primaryDoctor }}</span>
+                <span>累计就诊 <strong style="color: var(--brand)">{{ c.visitCount }}</strong> 次</span>
+                <span v-if="c.totalCost > 0">累计花费 <strong style="color: var(--ink-1)">¥{{ c.totalCost }}</strong></span>
+              </div>
+            </div>
+
+            <div class="flex-row" style="gap: 6px; flex-shrink: 0; flex-wrap: wrap">
+              <NButton size="tiny" type="primary" @click="openCreateMedical(c)">+ 追加复诊 / 检查</NButton>
+              <NButton v-if="c.nextFollowUpDate" size="tiny" @click="addCaseFollowUpMemo(c)">+ 复查备忘</NButton>
+              <NButton size="tiny" @click="openEditCase(c)">编辑病程</NButton>
+              <NButton size="tiny" quaternary type="error" @click="emit('delete-case', c.id)">删除</NButton>
+            </div>
+          </div>
+
+          <!-- 4 阶段可视化流水线进度条（可一键流转阶段） -->
+          <div
+            class="panel-soft"
+            style="
+              padding: 10px 14px;
+              margin-bottom: 14px;
+              display: grid;
+              grid-template-columns: repeat(4, minmax(0, 1fr));
+              gap: 8px;
+            "
+          >
+            <button
+              v-for="(st, idx) in caseStages"
+              :key="st.key"
+              type="button"
+              style="
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                padding: 7px 10px;
+                border-radius: 8px;
+                border: 1px solid;
+                cursor: pointer;
+                font-size: 12.5px;
+                transition: all 0.15s ease;
+              "
+              :style="{
+                borderColor: c.stage === st.key ? 'var(--brand)' : 'var(--line)',
+                background:
+                  c.stage === st.key
+                    ? 'var(--brand-soft)'
+                    : idx < caseStageIndex(c.stage)
+                      ? 'var(--bg-surface)'
+                      : 'transparent',
+                color:
+                  c.stage === st.key
+                    ? 'var(--brand-ink)'
+                    : idx < caseStageIndex(c.stage)
+                      ? 'var(--ink-1)'
+                      : 'var(--ink-3)',
+                fontWeight: c.stage === st.key ? 600 : 400,
+              }"
+              @click="emit('update-case-stage', { id: c.id, stage: st.key })"
+            >
+              <span
+                class="tnum"
+                style="
+                  width: 20px;
+                  height: 20px;
+                  border-radius: 999px;
+                  display: inline-flex;
+                  align-items: center;
+                  justify-content: center;
+                  font-size: 11px;
+                  flex-shrink: 0;
+                "
+                :style="{
+                  background:
+                    idx <= caseStageIndex(c.stage) ? 'var(--brand)' : 'var(--bg-hover)',
+                  color: idx <= caseStageIndex(c.stage) ? '#fff' : 'var(--ink-3)',
+                }"
+              >
+                {{ idx < caseStageIndex(c.stage) ? '✓' : idx + 1 }}
+              </span>
+              <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ st.label }}</span>
+            </button>
+          </div>
+
+          <!-- 病程摘要与注意事项 -->
+          <div v-if="c.summary || c.attentionNotes" class="grid-2" style="gap: 10px 18px; margin-bottom: 16px; font-size: 13px">
+            <div v-if="c.summary" class="panel-soft" style="padding: 10px 12px">
+              <div class="muted" style="font-size: 11.5px; margin-bottom: 3px">病程进展摘要</div>
+              <div class="secondary" style="line-height: 1.55">{{ c.summary }}</div>
+            </div>
+            <div v-if="c.attentionNotes" class="panel-soft" style="padding: 10px 12px; border-left: 3px solid var(--brand)">
+              <div class="muted" style="font-size: 11.5px; margin-bottom: 3px">长期医嘱 / 注意事项</div>
+              <div style="line-height: 1.55">{{ c.attentionNotes }}</div>
+            </div>
+          </div>
+
+          <!-- 纵向诊疗时间轴（串联历次就诊节点） -->
+          <div>
+            <div class="flex-between" style="margin-bottom: 10px">
+              <span style="font-size: 13px; font-weight: 600">诊疗流水线记录（按时间推进）</span>
+              <span class="muted tnum" style="font-size: 12px">共 {{ (c.records || []).length }} 个就诊节点</span>
+            </div>
+
+            <NEmpty
+              v-if="!(c.records || []).length"
+              description="该病程还没有关联的就诊记录，点击「+ 追加复诊 / 检查」录入首诊或检查节点"
+              style="padding: 12px 0"
+            />
+            <div v-else style="position: relative; padding-left: 26px; display: flex; flex-direction: column; gap: 12px">
+              <!-- 左侧贯穿连接竖线 -->
+              <div
+                style="
+                  position: absolute;
+                  left: 10px;
+                  top: 12px;
+                  bottom: 12px;
+                  width: 2px;
+                  background: var(--line);
+                "
+              ></div>
+
+              <div
+                v-for="(rec, idx) in c.records"
+                :key="rec.id"
+                style="
+                  position: relative;
+                  padding: 12px 14px;
+                  border-radius: 10px;
+                  border: 1px solid var(--line);
+                  background: var(--bg-canvas);
+                "
+              >
+                <!-- 序号节点圆点 -->
+                <div
+                  class="tnum"
+                  style="
+                    position: absolute;
+                    left: -26px;
+                    top: 14px;
+                    width: 22px;
+                    height: 22px;
+                    border-radius: 999px;
+                    background: var(--brand);
+                    color: #fff;
+                    font-size: 11px;
+                    font-weight: 600;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    box-shadow: 0 0 0 3px var(--bg-surface);
+                  "
+                >
+                  {{ idx + 1 }}
+                </div>
+
+                <div class="flex-between-start" style="gap: 8px; margin-bottom: 6px; flex-wrap: wrap">
+                  <div class="flex-row" style="gap: 8px; flex-wrap: wrap">
+                    <span class="tnum" style="font-size: 12.5px; font-weight: 600; color: var(--brand-ink)">
+                      {{ rec.visitDate }}
+                    </span>
+                    <NTag size="tiny" :type="visitStageTag(rec.visitStage)" :bordered="false">
+                      {{ visitStageLabel(rec.visitStage) }}
+                    </NTag>
+                    <strong style="font-size: 14px">{{ rec.diseaseName || rec.diagnosis || rec.hospital }}</strong>
+                    <span v-if="rec.costAmount != null" class="muted tnum" style="font-size: 12px">¥{{ rec.costAmount }}</span>
+                  </div>
+
+                  <div class="flex-row" style="gap: 4px; flex-shrink: 0">
+                    <NButton size="tiny" secondary type="primary" @click="openCreateMed(rec.id)">+ 处方药</NButton>
+                    <NButton size="tiny" quaternary @click="openEditMedical(rec)">编辑</NButton>
+                    <NButton size="tiny" quaternary type="error" @click="emit('delete-medical', rec.id)">删</NButton>
+                  </div>
+                </div>
+
+                <div class="muted" style="font-size: 12px; margin-bottom: 6px">
+                  {{ rec.hospital }}<template v-if="rec.department"> · {{ rec.department }}</template>
+                  <template v-if="rec.doctorName"> · 医生：{{ rec.doctorName }}</template>
+                  <template v-if="rec.followUpDate"> · 约定复查：{{ rec.followUpDate }}</template>
+                </div>
+
+                <!-- 关键化验 / 影像指标对比条 -->
+                <div
+                  v-if="rec.keyIndicators"
+                  style="
+                    padding: 6px 10px;
+                    border-radius: 6px;
+                    background: var(--brand-soft);
+                    color: var(--brand-ink);
+                    font-size: 12.5px;
+                    margin-bottom: 6px;
+                    font-weight: 500;
+                  "
+                >
+                  关键指标 / 检查结果：{{ rec.keyIndicators }}
+                </div>
+
+                <div style="font-size: 13px; display: flex; flex-direction: column; gap: 3px">
+                  <div v-if="rec.diagnosis"><span class="muted">诊断/处置：</span>{{ rec.diagnosis }}</div>
+                  <div v-if="rec.medications"><span class="muted">用药/治疗：</span>{{ rec.medications }}</div>
+                  <div v-if="rec.notes" class="secondary"><span class="muted">备注：</span>{{ rec.notes }}</div>
+                </div>
+
+                <!-- 本节点关联的结构化处方药 -->
+                <div
+                  v-if="linkedMedicationsFor(rec.id).length > 0"
+                  class="flex-row"
+                  style="gap: 6px; flex-wrap: wrap; margin-top: 8px"
+                >
+                  <NTag
+                    v-for="m in linkedMedicationsFor(rec.id)"
+                    :key="m.id"
+                    size="small"
+                    type="info"
+                    :bordered="false"
+                  >
+                    💊 {{ m.drugName }}（{{ m.dosage }} · {{ m.frequency }}）
+                  </NTag>
+                </div>
+
+                <!-- 附件缩略图灯箱 -->
+                <div v-if="parseAttachments(rec.attachmentUrls).length > 0" style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px">
+                  <NImageGroup>
+                    <template v-for="(url, aIdx) in parseAttachments(rec.attachmentUrls)" :key="aIdx">
+                      <NImage
+                        v-if="isImageUrl(url)"
+                        :src="url"
+                        width="56"
+                        height="56"
+                        object-fit="cover"
+                        style="border-radius: 6px; border: 1px solid var(--line)"
+                      />
+                      <a
+                        v-else
+                        :href="url"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="panel-soft"
+                        style="padding: 4px 8px; font-size: 12px; text-decoration: none; color: var(--brand-ink)"
+                      >
+                        附件 {{ aIdx + 1 }}
+                      </a>
+                    </template>
+                  </NImageGroup>
+                </div>
+              </div>
+            </div>
+          </div>
+        </NCard>
+      </div>
+    </template>
+
+    <!-- ==================== Tab 2: 全部就诊与体检总览 ==================== -->
+    <template v-else-if="activeTab === 'medical'">
       <div class="flex-between" style="flex-wrap: wrap; gap: 10px">
         <div class="flex-row" style="gap: 6px; flex-wrap: wrap">
           <NTag
@@ -597,9 +1057,22 @@ function submitWorkout() {
                 <NTag size="small" :type="recordTypeTag(rec.recordType)" :bordered="false">
                   {{ recordTypeLabel(rec.recordType) }}
                 </NTag>
+                <NTag v-if="rec.visitStage" size="small" :type="visitStageTag(rec.visitStage)" :bordered="false">
+                  {{ visitStageLabel(rec.visitStage) }}
+                </NTag>
                 <span style="font-size: 16px; font-weight: 600">
                   {{ rec.diseaseName || rec.diagnosis || rec.hospital }}
                 </span>
+                <NTag
+                  v-if="caseTitleById(rec.caseId)"
+                  size="small"
+                  type="info"
+                  :bordered="false"
+                  style="cursor: pointer"
+                  @click="activeTab = 'cases'"
+                >
+                  病程：{{ caseTitleById(rec.caseId) }}
+                </NTag>
                 <NTag v-if="rec.followUpDate" size="small" type="warning" :bordered="false" class="tnum">
                   复查日 {{ rec.followUpDate }}
                 </NTag>
@@ -621,6 +1094,21 @@ function submitWorkout() {
               <NButton size="tiny" @click="openEditMedical(rec)">编辑</NButton>
               <NButton size="tiny" quaternary type="error" @click="emit('delete-medical', rec.id)">删除</NButton>
             </div>
+          </div>
+
+          <div
+            v-if="rec.keyIndicators"
+            style="
+              padding: 6px 10px;
+              border-radius: 6px;
+              background: var(--brand-soft);
+              color: var(--brand-ink);
+              font-size: 12.5px;
+              margin-bottom: 8px;
+              font-weight: 500;
+            "
+          >
+            关键指标 / 检查结果：{{ rec.keyIndicators }}
           </div>
 
           <div class="grid-2" style="gap: 8px 18px; font-size: 13.5px">
@@ -676,7 +1164,7 @@ function submitWorkout() {
             </div>
           </div>
 
-          <!-- 化验单 / 处方 / 药盒附件（支持大图灯箱预览） -->
+          <!-- 化验单 / 处方 / 药盒附件 -->
           <div
             v-if="parseAttachments(rec.attachmentUrls).length > 0"
             style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line)"
@@ -710,7 +1198,7 @@ function submitWorkout() {
       </div>
     </template>
 
-    <!-- ==================== Tab 2: 用药与吃法提醒 ==================== -->
+    <!-- ==================== Tab 3: 用药与吃法提醒 ==================== -->
     <template v-else-if="activeTab === 'medications'">
       <div class="grid-3">
         <NCard :bordered="true" content-style="padding: 16px 18px;">
@@ -787,7 +1275,6 @@ function submitWorkout() {
         </NCard>
       </div>
 
-      <!-- 已停药 / 历史用药 -->
       <NCard v-if="archivedMedications.length > 0" :bordered="true" content-style="padding: 16px 20px;">
         <div class="muted" style="font-size: 13px; font-weight: 600; margin-bottom: 10px">
           已停药 / 历史用药记录（{{ archivedMedications.length }}）
@@ -812,7 +1299,7 @@ function submitWorkout() {
       </NCard>
     </template>
 
-    <!-- ==================== Tab 3: 运动与体征记录 ==================== -->
+    <!-- ==================== Tab 4: 运动与体征记录 ==================== -->
     <template v-else>
       <div class="grid-3">
         <NCard :bordered="true" content-style="padding: 16px 18px;">
@@ -864,6 +1351,78 @@ function submitWorkout() {
       </div>
     </template>
 
+    <!-- 弹窗 0：新建 / 编辑长期病程流水线 -->
+    <NModal
+      v-model:show="showCaseModal"
+      preset="card"
+      :title="editingCaseId ? '编辑长期病程' : '新建长期病程 / 诊疗流水线'"
+      style="width: min(600px, 95vw)"
+    >
+      <div style="display: flex; flex-direction: column; gap: 12px">
+        <div class="grid-2">
+          <div>
+            <label class="field-label">病程专题名称 *</label>
+            <NInput v-model:value="caseForm.title" placeholder="例如：甲状腺结节随访 / 左上磨牙根管治疗 / 慢性胃炎调理" />
+          </div>
+          <div>
+            <label class="field-label">当前诊疗阶段</label>
+            <NSelect v-model:value="caseForm.stage" :options="caseStageOptions" />
+          </div>
+        </div>
+
+        <div class="grid-3">
+          <div>
+            <label class="field-label">主诊医院</label>
+            <NInput v-model:value="caseForm.primaryHospital" placeholder="例如：市第一人民医院" />
+          </div>
+          <div>
+            <label class="field-label">主诊科室</label>
+            <NInput v-model:value="caseForm.primaryDepartment" placeholder="例如：内分泌科 / 口腔科" />
+          </div>
+          <div>
+            <label class="field-label">主治医生</label>
+            <NInput v-model:value="caseForm.primaryDoctor" placeholder="例如：陈明 医师" />
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <label class="field-label">起病 / 首诊日期</label>
+            <input v-model="caseForm.startDate" type="date" class="field" />
+          </div>
+          <div>
+            <label class="field-label">下次复查日期（可选）</label>
+            <input v-model="caseForm.nextFollowUpDate" type="date" class="field" />
+          </div>
+        </div>
+
+        <div>
+          <label class="field-label">病程摘要 / 核心指标对比</label>
+          <NInput
+            v-model:value="caseForm.summary"
+            type="textarea"
+            :rows="2"
+            placeholder="记录整体治疗方案、阶段目标或历次关键指标演变..."
+          />
+        </div>
+
+        <div>
+          <label class="field-label">长期医嘱 / 忌口与复查注意事项</label>
+          <NInput
+            v-model:value="caseForm.attentionNotes"
+            type="textarea"
+            :rows="2"
+            placeholder="例如：复查前需空腹抽血、戴冠前避免啃咬硬物..."
+          />
+        </div>
+
+        <div class="modal-actions">
+          <NButton @click="showCaseModal = false">取消</NButton>
+          <NButton type="primary" :disabled="!caseForm.title.trim()" @click="submitCase">保存病程</NButton>
+        </div>
+      </div>
+    </NModal>
+
     <!-- 弹窗 1：编辑个人基础健康卡 -->
     <NModal v-model:show="showProfileModal" preset="card" title="编辑个人基础健康卡" style="width: min(540px, 94vw)">
       <div style="display: flex; flex-direction: column; gap: 12px">
@@ -904,14 +1463,25 @@ function submitWorkout() {
       </div>
     </NModal>
 
-    <!-- 弹窗 2：新增 / 编辑看病就医档案（含医生、病症、内嵌处方药与附件上传） -->
+    <!-- 弹窗 2：新增 / 编辑看病就医档案（支持关联长期病程、就诊节点、关键指标、医生、处方药与附件） -->
     <NModal
       v-model:show="showMedicalModal"
       preset="card"
-      :title="editingMedicalId ? '编辑看病 / 体检档案' : '新增看病 / 体检档案'"
-      style="width: min(680px, 96vw)"
+      :title="editingMedicalId ? '编辑看病 / 体检档案' : '新增看病 / 复诊记录'"
+      style="width: min(700px, 96vw)"
     >
-      <div style="display: flex; flex-direction: column; gap: 12px; max-height: 75vh; overflow-y: auto; padding-right: 4px">
+      <div style="display: flex; flex-direction: column; gap: 12px; max-height: 76vh; overflow-y: auto; padding-right: 4px">
+        <div class="grid-2">
+          <div>
+            <label class="field-label">关联长期病程流水线（可选）</label>
+            <NSelect v-model:value="medicalForm.caseId" :options="caseSelectOptions" />
+          </div>
+          <div>
+            <label class="field-label">本次就诊节点定位</label>
+            <NSelect v-model:value="medicalForm.visitStage" :options="visitStageOptions" />
+          </div>
+        </div>
+
         <div class="grid-3">
           <div>
             <label class="field-label">就诊日期</label>
@@ -922,8 +1492,8 @@ function submitWorkout() {
             <NSelect v-model:value="medicalForm.recordType" :options="recordTypeOptions" />
           </div>
           <div>
-            <label class="field-label">看什么病 / 主题</label>
-            <NInput v-model:value="medicalForm.diseaseName" placeholder="例如：急性咽喉炎 / 胃炎" />
+            <label class="field-label">看什么病 / 本次主题</label>
+            <NInput v-model:value="medicalForm.diseaseName" placeholder="例如：急性咽喉炎 / 二次根管复诊" />
           </div>
         </div>
 
@@ -934,7 +1504,7 @@ function submitWorkout() {
           </div>
           <div>
             <label class="field-label">科室</label>
-            <NInput v-model:value="medicalForm.department" placeholder="例如：耳鼻喉科 / 消化内科" />
+            <NInput v-model:value="medicalForm.department" placeholder="例如：耳鼻喉科 / 口腔科" />
           </div>
           <div>
             <label class="field-label">主治医生</label>
@@ -958,8 +1528,16 @@ function submitWorkout() {
         </div>
 
         <div>
-          <label class="field-label">诊断结论 / 指标摘要</label>
-          <NInput v-model:value="medicalForm.diagnosis" placeholder="医生诊断结论或关键异常指标" />
+          <label class="field-label">本次关键化验 / 影像指标（便于病程时间轴纵向对比）</label>
+          <NInput
+            v-model:value="medicalForm.keyIndicators"
+            placeholder="例如：结节 4.1x3.0mm · TSH 2.18 / 根充恰填 / 体温 37.1°C"
+          />
+        </div>
+
+        <div>
+          <label class="field-label">诊断结论 / 本次处置</label>
+          <NInput v-model:value="medicalForm.diagnosis" placeholder="医生诊断结论或本次治疗操作" />
         </div>
 
         <div>

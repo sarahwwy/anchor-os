@@ -476,9 +476,10 @@ class AnchorOsApiTest {
         // 5. 全量 JSON 备份导出
         mockMvc.perform(get("/api/export/backup"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.version").value("V2.5"))
+                .andExpect(jsonPath("$.version").value("V2.6"))
                 .andExpect(jsonPath("$.assetSnapshots").isArray())
                 .andExpect(jsonPath("$.recurringSubscriptions").isArray())
+                .andExpect(jsonPath("$.medicalCases").isArray())
                 .andExpect(jsonPath("$.medicationPlans").isArray())
                 .andExpect(jsonPath("$.personalReminders").isArray());
     }
@@ -572,7 +573,87 @@ class AnchorOsApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].title").value("更换电动牙刷头"));
     }
+
+    @Test
+    void v26_medicalCasePipelineAndLinkedVisits() throws Exception {
+        // 1. 创建长期病程流水线
+        MvcResult caseRes = mockMvc.perform(post("/api/health/cases")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "右侧甲状腺结节 TI-RADS 3 级随访",
+                                  "stage": "INITIAL",
+                                  "primaryHospital": "协和医院",
+                                  "primaryDepartment": "内分泌科",
+                                  "primaryDoctor": "周主任",
+                                  "startDate": "2026-06-10",
+                                  "summary": "每半年复查一次颈部超声与甲功五项",
+                                  "attentionNotes": "复查前一天清淡饮食，保持情绪平稳"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.title").value("右侧甲状腺结节 TI-RADS 3 级随访"))
+                .andReturn();
+        long caseId = objectMapper.readTree(caseRes.getResponse().getContentAsString())
+                .path("data").path("id").asLong();
+
+        // 2. 关联两次就诊节点（初诊 + 复诊），校验自动汇总费用、就诊次数与关键指标
+        mockMvc.perform(post("/api/health/medical")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "caseId": %d,
+                                  "visitStage": "INITIAL",
+                                  "visitDate": "2026-06-10",
+                                  "recordType": "OUTPATIENT",
+                                  "diseaseName": "右侧甲状腺结节",
+                                  "hospital": "协和医院",
+                                  "department": "内分泌科",
+                                  "doctorName": "周主任",
+                                  "costAmount": 320.0,
+                                  "keyIndicators": "结节 4.2x3.1mm · TSH 2.35",
+                                  "diagnosis": "TI-RADS 3 级，良性可能大，建议半年随访"
+                                }
+                                """.formatted(caseId)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/health/medical")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "caseId": %d,
+                                  "visitStage": "FOLLOW_UP",
+                                  "visitDate": "2026-12-05",
+                                  "recordType": "OUTPATIENT",
+                                  "diseaseName": "右侧甲状腺结节半年复查",
+                                  "hospital": "协和医院",
+                                  "department": "内分泌科",
+                                  "doctorName": "周主任",
+                                  "costAmount": 280.0,
+                                  "keyIndicators": "结节 4.1x3.0mm · TSH 2.18（稳定无增大）",
+                                  "diagnosis": "结节大小稳定，继续年度随访即可",
+                                  "followUpDate": "2027-06-05"
+                                }
+                                """.formatted(caseId)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/health/cases"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].visitCount").value(2))
+                .andExpect(jsonPath("$.data[0].totalCost").value(600.0))
+                .andExpect(jsonPath("$.data[0].stage").value("FOLLOW_UP"))
+                .andExpect(jsonPath("$.data[0].nextFollowUpDate").value("2027-06-05"))
+                .andExpect(jsonPath("$.data[0].records[1].keyIndicators").value("结节 4.1x3.0mm · TSH 2.18（稳定无增大）"));
+
+        // 3. 一键流转病程阶段至已康复结案
+        mockMvc.perform(patch("/api/health/cases/" + caseId + "/stage")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"stage\": \"RECOVERED\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.stage").value("RECOVERED"));
+    }
 }
+
 
 
 

@@ -8,7 +8,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 
 /**
- * 看病就医与体检记录（支持病症、医院、科室、主治医生、处方用药、复查提醒与检查单附件）。
+ * 看病就医与体检记录（支持关联长期病程流水线、就诊阶段、关键指标、医院/医生/处方与附件）。
  */
 @TableName("medical_records")
 public class MedicalRecord {
@@ -16,6 +16,8 @@ public class MedicalRecord {
     @TableId(type = IdType.AUTO)
     private Long id;
 
+    private Long caseId; // 可选关联长期病程流水线 ID
+    private String visitStage = "INITIAL"; // INITIAL(初诊) | EXAM(检查) | TREATMENT(治疗) | FOLLOW_UP(复诊) | RECHECK(结案复查)
     private LocalDate visitDate;
     private String recordType = "OUTPATIENT"; // OUTPATIENT | CHECKUP | DENTAL | OTHER
     private String diseaseName; // 看什么病（如：急性咽喉炎、年度体检）
@@ -25,6 +27,7 @@ public class MedicalRecord {
     private Double costAmount; // 本次花费（元，可选）
     private String symptoms;
     private String diagnosis;
+    private String keyIndicators; // 本次关键化验/影像指标（便于病程对比）
     private String medications; // 处方与医嘱摘要
     private LocalDate followUpDate;
     private String attachmentUrls; // 逗号分隔的附件 URL
@@ -38,6 +41,22 @@ public class MedicalRecord {
 
     public void setId(Long id) {
         this.id = id;
+    }
+
+    public Long getCaseId() {
+        return caseId;
+    }
+
+    public void setCaseId(Long caseId) {
+        this.caseId = caseId;
+    }
+
+    public String getVisitStage() {
+        return visitStage;
+    }
+
+    public void setVisitStage(String visitStage) {
+        this.visitStage = visitStage;
     }
 
     public LocalDate getVisitDate() {
@@ -110,6 +129,14 @@ public class MedicalRecord {
 
     public void setDiagnosis(String diagnosis) {
         this.diagnosis = diagnosis;
+    }
+
+    public String getKeyIndicators() {
+        return keyIndicators;
+    }
+
+    public void setKeyIndicators(String keyIndicators) {
+        this.keyIndicators = keyIndicators;
     }
 
     public String getMedications() {

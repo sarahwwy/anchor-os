@@ -80,6 +80,7 @@ const healthProfile = ref({
   regularMedications: '',
   emergencyContact: '',
 })
+const medicalCases = ref([])
 const medicalRecords = ref([])
 const medications = ref([])
 const workouts = ref([])
@@ -322,6 +323,7 @@ async function loadAll() {
       learningData,
       jobData,
       healthProfileData,
+      caseData,
       medicalData,
       medData,
       workoutData,
@@ -346,6 +348,7 @@ async function loadAll() {
       api.listLearningTopics(),
       api.listJobs(),
       api.getHealthProfile(),
+      api.listMedicalCases(),
       api.listMedicalRecords(),
       api.listMedications(),
       api.listWorkouts(),
@@ -371,6 +374,7 @@ async function loadAll() {
     learningTopics.value = learningData
     jobs.value = jobData
     healthProfile.value = healthProfileData
+    medicalCases.value = caseData
     medicalRecords.value = medicalData
     medications.value = medData
     workouts.value = workoutData
@@ -753,6 +757,48 @@ async function handleUpdateHealthProfile(payload) {
   }
 }
 
+async function handleCreateCase(payload) {
+  try {
+    await api.createMedicalCase(payload)
+    medicalCases.value = await api.listMedicalCases()
+    message.success('已新建长期病程流水线')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleUpdateCase({ id, ...payload }) {
+  try {
+    await api.updateMedicalCase(id, payload)
+    medicalCases.value = await api.listMedicalCases()
+    message.success('病程信息已更新')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleUpdateCaseStage({ id, stage }) {
+  try {
+    await api.updateMedicalCaseStage(id, stage)
+    medicalCases.value = await api.listMedicalCases()
+    message.success('病程阶段已更新')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleDeleteCase(id) {
+  try {
+    await api.deleteMedicalCase(id)
+    const [cases, recs] = await Promise.all([api.listMedicalCases(), api.listMedicalRecords()])
+    medicalCases.value = cases
+    medicalRecords.value = recs
+    message.success('已删除病程（历史就诊记录已保留）')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
 async function handleCreateMedical({ inlineDrugs = [], createFollowUpReminder = false, ...payload }) {
   try {
     const created = await api.createMedicalRecord(payload)
@@ -779,11 +825,13 @@ async function handleCreateMedical({ inlineDrugs = [], createFollowUpReminder = 
         attachmentUrls: payload.attachmentUrls || '',
       })
     }
-    const [mRecs, meds, pRems] = await Promise.all([
+    const [mCases, mRecs, meds, pRems] = await Promise.all([
+      api.listMedicalCases(),
       api.listMedicalRecords(),
       api.listMedications(),
       api.listPersonalReminders(),
     ])
+    medicalCases.value = mCases
     medicalRecords.value = mRecs
     medications.value = meds
     personalReminders.value = pRems
@@ -792,7 +840,7 @@ async function handleCreateMedical({ inlineDrugs = [], createFollowUpReminder = 
     message.success(
       inlineDrugs.length > 0
         ? `就医档案已保存，并生成 ${inlineDrugs.length} 条每日用药提醒`
-        : '已新增看病/体检记录'
+        : '已新增看病/复诊记录'
     )
   } catch (err) {
     message.error(err.message)
@@ -805,7 +853,12 @@ async function handleUpdateMedical({ id, inlineDrugs = [], ...payload }) {
     for (const drug of inlineDrugs) {
       await api.createMedication({ ...drug, medicalRecordId: id })
     }
-    const [mRecs, meds] = await Promise.all([api.listMedicalRecords(), api.listMedications()])
+    const [mCases, mRecs, meds] = await Promise.all([
+      api.listMedicalCases(),
+      api.listMedicalRecords(),
+      api.listMedications(),
+    ])
+    medicalCases.value = mCases
     medicalRecords.value = mRecs
     medications.value = meds
     await refreshSummary()
@@ -818,7 +871,12 @@ async function handleUpdateMedical({ id, inlineDrugs = [], ...payload }) {
 async function handleDeleteMedical(id) {
   try {
     await api.deleteMedicalRecord(id)
-    const [mRecs, meds] = await Promise.all([api.listMedicalRecords(), api.listMedications()])
+    const [mCases, mRecs, meds] = await Promise.all([
+      api.listMedicalCases(),
+      api.listMedicalRecords(),
+      api.listMedications(),
+    ])
+    medicalCases.value = mCases
     medicalRecords.value = mRecs
     medications.value = meds
     await refreshSummary()
@@ -1490,10 +1548,15 @@ onBeforeUnmount(() => {
             <HealthView
               v-else-if="activeView === 'health'"
               :profile="healthProfile"
+              :medical-cases="medicalCases"
               :medical-records="medicalRecords"
               :medications="medications"
               :workouts="workouts"
               @update-profile="handleUpdateHealthProfile"
+              @create-case="handleCreateCase"
+              @update-case="handleUpdateCase"
+              @update-case-stage="handleUpdateCaseStage"
+              @delete-case="handleDeleteCase"
               @create-medical="handleCreateMedical"
               @update-medical="handleUpdateMedical"
               @delete-medical="handleDeleteMedical"

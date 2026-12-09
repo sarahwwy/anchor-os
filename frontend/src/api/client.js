@@ -403,6 +403,34 @@ export const api = {
     return '/api/export/backup'
   },
 
+  // V2.6: 长期病程 / 诊疗流水线
+  listMedicalCases() {
+    return request('/api/health/cases')
+  },
+  createMedicalCase(data) {
+    return request('/api/health/cases', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+  updateMedicalCase(id, data) {
+    return request(`/api/health/cases/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    })
+  },
+  updateMedicalCaseStage(id, stage) {
+    return request(`/api/health/cases/${id}/stage`, {
+      method: 'PATCH',
+      body: JSON.stringify({ stage }),
+    })
+  },
+  deleteMedicalCase(id) {
+    return request(`/api/health/cases/${id}`, {
+      method: 'DELETE',
+    })
+  },
+
   // V2.5: 结构化用药方案与每日服药打卡
   listMedications(date) {
     const q = date ? `?date=${encodeURIComponent(date)}` : ''

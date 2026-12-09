@@ -13,7 +13,11 @@ import java.util.stream.Collectors;
 @Service
 public class HealthService {
 
+    private static final Set<String> CASE_STAGES = Set.of("INITIAL", "TREATING", "FOLLOW_UP", "RECOVERED");
+    private static final Set<String> VISIT_STAGES = Set.of("INITIAL", "EXAM", "TREATMENT", "FOLLOW_UP", "RECHECK");
+
     private final HealthProfileMapper profileMapper;
+    private final MedicalCaseMapper caseMapper;
     private final MedicalRecordMapper medicalMapper;
     private final WorkoutLogMapper workoutMapper;
     private final MedicationPlanMapper medPlanMapper;
@@ -21,17 +25,36 @@ public class HealthService {
 
     public HealthService(
             HealthProfileMapper profileMapper,
+            MedicalCaseMapper caseMapper,
             MedicalRecordMapper medicalMapper,
             WorkoutLogMapper workoutMapper,
             MedicationPlanMapper medPlanMapper,
             MedicationLogMapper medLogMapper
     ) {
         this.profileMapper = profileMapper;
+        this.caseMapper = caseMapper;
         this.medicalMapper = medicalMapper;
         this.workoutMapper = workoutMapper;
         this.medPlanMapper = medPlanMapper;
         this.medLogMapper = medLogMapper;
     }
+
+    public record MedicalCaseDetail(
+            Long id,
+            String title,
+            String stage,
+            String primaryHospital,
+            String primaryDepartment,
+            String primaryDoctor,
+            LocalDate startDate,
+            LocalDate nextFollowUpDate,
+            String summary,
+            String attentionNotes,
+            int visitCount,
+            double totalCost,
+            int medicationCount,
+            List<MedicalRecord> records
+    ) {}
 
     public record MedicationPlanView(
             Long id,
@@ -97,6 +120,155 @@ public class HealthService {
         return profile;
     }
 
+    // ==================== 长期病程 / 诊疗流水线 ====================
+
+    @Transactional(readOnly = true)
+    public List<MedicalCaseDetail> listMedicalCases() {
+        List<MedicalCase> cases = caseMapper.selectList(null);
+        cases.sort(Comparator
+                .comparing((MedicalCase c) -> "RECOVERED".equals(c.getStage()))
+                .thenComparing(MedicalCase::getUpdatedAt, Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(MedicalCase::getId, Comparator.reverseOrder()));
+
+        List<MedicalRecord> allRecords = medicalMapper.selectList(
+                Wrappers.<MedicalRecord>lambdaQuery()
+                        .orderByAsc(MedicalRecord::getVisitDate)
+                        .orderByAsc(MedicalRecord::getId)
+        );
+        Map<Long, List<MedicalRecord>> recordsByCase = allRecords.stream()
+                .filter(r -> r.getCaseId() != null)
+                .collect(Collectors.groupingBy(MedicalRecord::getCaseId));
+
+        List<MedicationPlan> allPlans = medPlanMapper.selectList(null);
+        Map<Long, Long> medCountByRecord = allPlans.stream()
+                .filter(p -> p.getMedicalRecordId() != null)
+                .collect(Collectors.groupingBy(MedicationPlan::getMedicalRecordId, Collectors.counting()));
+
+        List<MedicalCaseDetail> result = new ArrayList<>();
+        for (MedicalCase c : cases) {
+            List<MedicalRecord> linked = recordsByCase.getOrDefault(c.getId(), List.of());
+            double totalCost = linked.stream()
+                    .filter(r -> r.getCostAmount() != null)
+                    .mapToDouble(MedicalRecord::getCostAmount)
+                    .sum();
+            totalCost = Math.round(totalCost * 100.0) / 100.0;
+            int medCount = linked.stream()
+                    .mapToInt(r -> medCountByRecord.getOrDefault(r.getId(), 0L).intValue())
+                    .sum();
+            result.add(new MedicalCaseDetail(
+                    c.getId(),
+                    c.getTitle(),
+                    c.getStage(),
+                    c.getPrimaryHospital(),
+                    c.getPrimaryDepartment(),
+                    c.getPrimaryDoctor(),
+                    c.getStartDate(),
+                    c.getNextFollowUpDate(),
+                    c.getSummary(),
+                    c.getAttentionNotes(),
+                    linked.size(),
+                    totalCost,
+                    medCount,
+                    linked
+            ));
+        }
+        return result;
+    }
+
+    @Transactional
+    public MedicalCase createMedicalCase(
+            String title,
+            String stage,
+            String primaryHospital,
+            String primaryDepartment,
+            String primaryDoctor,
+            LocalDate startDate,
+            LocalDate nextFollowUpDate,
+            String summary,
+            String attentionNotes
+    ) {
+        MedicalCase c = new MedicalCase();
+        c.setTitle(title.trim());
+        String normStage = stage != null ? stage.trim().toUpperCase() : "INITIAL";
+        c.setStage(CASE_STAGES.contains(normStage) ? normStage : "INITIAL");
+        c.setPrimaryHospital(primaryHospital != null ? primaryHospital.trim() : "");
+        c.setPrimaryDepartment(primaryDepartment != null ? primaryDepartment.trim() : "");
+        c.setPrimaryDoctor(primaryDoctor != null ? primaryDoctor.trim() : "");
+        c.setStartDate(startDate != null ? startDate : LocalDate.now());
+        c.setNextFollowUpDate(nextFollowUpDate);
+        c.setSummary(summary != null ? summary.trim() : "");
+        c.setAttentionNotes(attentionNotes != null ? attentionNotes.trim() : "");
+        Instant now = Instant.now();
+        c.setCreatedAt(now);
+        c.setUpdatedAt(now);
+        caseMapper.insert(c);
+        return c;
+    }
+
+    @Transactional
+    public MedicalCase updateMedicalCase(
+            Long id,
+            String title,
+            String stage,
+            String primaryHospital,
+            String primaryDepartment,
+            String primaryDoctor,
+            LocalDate startDate,
+            LocalDate nextFollowUpDate,
+            String summary,
+            String attentionNotes
+    ) {
+        MedicalCase c = caseMapper.selectById(id);
+        if (c == null) {
+            throw new ResourceNotFoundException("未找到病程记录: " + id);
+        }
+        if (title != null && !title.isBlank()) c.setTitle(title.trim());
+        if (stage != null && CASE_STAGES.contains(stage.trim().toUpperCase())) {
+            c.setStage(stage.trim().toUpperCase());
+        }
+        if (primaryHospital != null) c.setPrimaryHospital(primaryHospital.trim());
+        if (primaryDepartment != null) c.setPrimaryDepartment(primaryDepartment.trim());
+        if (primaryDoctor != null) c.setPrimaryDoctor(primaryDoctor.trim());
+        c.setStartDate(startDate);
+        c.setNextFollowUpDate(nextFollowUpDate);
+        if (summary != null) c.setSummary(summary.trim());
+        if (attentionNotes != null) c.setAttentionNotes(attentionNotes.trim());
+        c.setUpdatedAt(Instant.now());
+        caseMapper.updateById(c);
+        return c;
+    }
+
+    @Transactional
+    public MedicalCase updateMedicalCaseStage(Long id, String stage) {
+        MedicalCase c = caseMapper.selectById(id);
+        if (c == null) {
+            throw new ResourceNotFoundException("未找到病程记录: " + id);
+        }
+        String norm = stage != null ? stage.trim().toUpperCase() : "";
+        if (!CASE_STAGES.contains(norm)) {
+            throw new IllegalArgumentException("不支持的病程阶段: " + stage);
+        }
+        c.setStage(norm);
+        c.setUpdatedAt(Instant.now());
+        caseMapper.updateById(c);
+        return c;
+    }
+
+    @Transactional
+    public void deleteMedicalCase(Long id) {
+        if (caseMapper.deleteById(id) == 0) {
+            throw new ResourceNotFoundException("未找到病程记录: " + id);
+        }
+        // 仅解除关联，不误删用户的单次就诊历史
+        List<MedicalRecord> linked = medicalMapper.selectList(
+                Wrappers.<MedicalRecord>lambdaQuery().eq(MedicalRecord::getCaseId, id)
+        );
+        for (MedicalRecord r : linked) {
+            r.setCaseId(null);
+            medicalMapper.updateById(r);
+        }
+    }
+
     // ==================== 看病就医与体检档案 ====================
 
     @Transactional(readOnly = true)
@@ -110,6 +282,8 @@ public class HealthService {
 
     @Transactional
     public MedicalRecord createMedicalRecord(
+            Long caseId,
+            String visitStage,
             LocalDate visitDate,
             String recordType,
             String diseaseName,
@@ -119,6 +293,7 @@ public class HealthService {
             Double costAmount,
             String symptoms,
             String diagnosis,
+            String keyIndicators,
             String medications,
             LocalDate followUpDate,
             String attachmentUrls,
@@ -126,6 +301,9 @@ public class HealthService {
     ) {
         Instant now = Instant.now();
         MedicalRecord r = new MedicalRecord();
+        r.setCaseId(caseId);
+        String normVisitStage = visitStage != null ? visitStage.trim().toUpperCase() : "INITIAL";
+        r.setVisitStage(VISIT_STAGES.contains(normVisitStage) ? normVisitStage : "INITIAL");
         r.setVisitDate(visitDate != null ? visitDate : LocalDate.now());
         r.setRecordType(recordType != null && !recordType.isBlank() ? recordType.trim() : "OUTPATIENT");
         r.setDiseaseName(diseaseName != null ? diseaseName.trim() : "");
@@ -135,6 +313,7 @@ public class HealthService {
         r.setCostAmount(costAmount);
         r.setSymptoms(symptoms != null ? symptoms.trim() : "");
         r.setDiagnosis(diagnosis != null ? diagnosis.trim() : "");
+        r.setKeyIndicators(keyIndicators != null ? keyIndicators.trim() : "");
         r.setMedications(medications != null ? medications.trim() : "");
         r.setFollowUpDate(followUpDate);
         r.setAttachmentUrls(attachmentUrls != null ? attachmentUrls.trim() : "");
@@ -142,12 +321,16 @@ public class HealthService {
         r.setCreatedAt(now);
         r.setUpdatedAt(now);
         medicalMapper.insert(r);
+
+        syncParentCaseAfterVisit(r);
         return r;
     }
 
     @Transactional
     public MedicalRecord updateMedicalRecord(
             Long id,
+            Long caseId,
+            String visitStage,
             LocalDate visitDate,
             String recordType,
             String diseaseName,
@@ -157,6 +340,7 @@ public class HealthService {
             Double costAmount,
             String symptoms,
             String diagnosis,
+            String keyIndicators,
             String medications,
             LocalDate followUpDate,
             String attachmentUrls,
@@ -165,6 +349,10 @@ public class HealthService {
         MedicalRecord r = medicalMapper.selectById(id);
         if (r == null) {
             throw new ResourceNotFoundException("未找到就医记录: " + id);
+        }
+        r.setCaseId(caseId);
+        if (visitStage != null && VISIT_STAGES.contains(visitStage.trim().toUpperCase())) {
+            r.setVisitStage(visitStage.trim().toUpperCase());
         }
         if (visitDate != null) r.setVisitDate(visitDate);
         if (recordType != null && !recordType.isBlank()) r.setRecordType(recordType.trim());
@@ -175,13 +363,37 @@ public class HealthService {
         r.setCostAmount(costAmount);
         if (symptoms != null) r.setSymptoms(symptoms.trim());
         if (diagnosis != null) r.setDiagnosis(diagnosis.trim());
+        if (keyIndicators != null) r.setKeyIndicators(keyIndicators.trim());
         if (medications != null) r.setMedications(medications.trim());
         r.setFollowUpDate(followUpDate);
         if (attachmentUrls != null) r.setAttachmentUrls(attachmentUrls.trim());
         if (notes != null) r.setNotes(notes.trim());
         r.setUpdatedAt(Instant.now());
         medicalMapper.updateById(r);
+
+        syncParentCaseAfterVisit(r);
         return r;
+    }
+
+    private void syncParentCaseAfterVisit(MedicalRecord r) {
+        if (r.getCaseId() == null) return;
+        MedicalCase parent = caseMapper.selectById(r.getCaseId());
+        if (parent == null) return;
+        if (r.getFollowUpDate() != null) {
+            parent.setNextFollowUpDate(r.getFollowUpDate());
+        }
+        if (parent.getStartDate() == null && r.getVisitDate() != null) {
+            parent.setStartDate(r.getVisitDate());
+        }
+        if ("INITIAL".equals(parent.getStage())) {
+            if ("TREATMENT".equals(r.getVisitStage())) {
+                parent.setStage("TREATING");
+            } else if ("FOLLOW_UP".equals(r.getVisitStage())) {
+                parent.setStage("FOLLOW_UP");
+            }
+        }
+        parent.setUpdatedAt(Instant.now());
+        caseMapper.updateById(parent);
     }
 
     @Transactional
@@ -189,7 +401,6 @@ public class HealthService {
         if (medicalMapper.deleteById(id) == 0) {
             throw new ResourceNotFoundException("未找到就医记录: " + id);
         }
-        // 解除用药方案的外键关联，但保留用户的服药历史
         List<MedicationPlan> linked = medPlanMapper.selectList(
                 Wrappers.<MedicationPlan>lambdaQuery().eq(MedicationPlan::getMedicalRecordId, id)
         );
@@ -391,7 +602,6 @@ public class HealthService {
         log.setCreatedAt(Instant.now());
         workoutMapper.insert(log);
 
-        // 同步最新体重到健康卡
         if (weightKg != null && weightKg > 20 && weightKg < 300) {
             HealthProfile profile = getOrCreateProfile();
             profile.setWeightKg(weightKg);
