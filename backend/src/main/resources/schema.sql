@@ -362,6 +362,19 @@ CREATE TABLE IF NOT EXISTS important_people (
     updated_at TIMESTAMP NOT NULL
 );
 
+-- V3.3: AI 个人管家配置（兼容 OpenAI 协议，含财务隐私开关）
+CREATE TABLE IF NOT EXISTS butler_ai_config (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    provider_name VARCHAR(60) DEFAULT 'DeepSeek',
+    api_base_url VARCHAR(300) DEFAULT 'https://api.deepseek.com/v1',
+    api_key VARCHAR(300),
+    model_name VARCHAR(120) DEFAULT 'deepseek-chat',
+    share_finance_data BOOLEAN NOT NULL DEFAULT FALSE,
+    updated_at TIMESTAMP NOT NULL
+);
+
+
 
 
 

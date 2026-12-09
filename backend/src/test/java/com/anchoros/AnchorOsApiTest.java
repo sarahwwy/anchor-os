@@ -844,7 +844,72 @@ class AnchorOsApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.lastContactDate").value(today.toString()));
     }
+
+    @Test
+    void v33_butlerAssistantChatAndDraftExecution() throws Exception {
+        // 1. 保存 AI 管家配置并验证 apiKey 脱敏返回（保持 disabled 以验证纯本地确定性管家）
+        mockMvc.perform(put("/api/butler/ai/config")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "enabled": false,
+                                  "providerName": "DeepSeek",
+                                  "apiBaseUrl": "https://api.deepseek.com/v1",
+                                  "apiKey": "sk-demo-secret-key",
+                                  "modelName": "deepseek-chat",
+                                  "shareFinanceData": false
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.apiKey").value("******"))
+                .andExpect(jsonPath("$.data.hasApiKey").value(true));
+
+        // 2. 一句话同时拆解多条草稿动作（提醒 + 书单）
+        MvcResult chatRes = mockMvc.perform(post("/api/butler/ai/chat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "message": "明天上午9点提醒我带医保卡复查，顺便把《深度工作》加入想读书单"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.mode").value("LOCAL"))
+                .andExpect(jsonPath("$.data.actions.length()").value(2))
+                .andReturn();
+
+        var actionsNode = objectMapper.readTree(chatRes.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8))
+                .path("data").path("actions");
+
+        // 3. 逐条执行用户确认后的草稿卡
+        for (var act : actionsNode) {
+            String execBody = objectMapper.writeValueAsString(java.util.Map.of(
+                    "type", act.path("type").asText(),
+                    "payload", objectMapper.convertValue(act.path("payload"), java.util.Map.class)
+            ));
+            mockMvc.perform(post("/api/butler/ai/execute")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(execBody))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.executed").value(true));
+        }
+
+        // 4. 校验两条记录已真实写入数据库，并测试跨库问答
+        mockMvc.perform(get("/api/reminders"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(org.hamcrest.Matchers.greaterThanOrEqualTo(1)));
+
+        mockMvc.perform(get("/api/life/media?mediaType=BOOK"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].title").value("深度工作"));
+
+        mockMvc.perform(post("/api/butler/ai/chat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"message\": \"我最近看病和证件情况怎么样？\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.reply").isNotEmpty());
+    }
 }
+
 
 
 

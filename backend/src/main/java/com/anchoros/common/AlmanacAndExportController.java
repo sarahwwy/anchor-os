@@ -350,7 +350,7 @@ public class AlmanacAndExportController {
     public ResponseEntity<Map<String, Object>> exportBackup() {
         Map<String, Object> backup = new LinkedHashMap<>();
         backup.put("app", "AnchorOS Personal Life OS");
-        backup.put("version", "V3.2");
+        backup.put("version", "V3.3");
         backup.put("exportedAt", Instant.now().toString());
         backup.put("mainlineGoals", goalMapper.selectList(null));
         backup.put("focusTasks", taskMapper.selectList(null));

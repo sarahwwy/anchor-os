@@ -26,6 +26,7 @@ import LifeView from './LifeView.vue'
 import ReviewView from './ReviewView.vue'
 import ReminderDrawer from './ReminderDrawer.vue'
 import NotificationSettingsModal from './NotificationSettingsModal.vue'
+import ButlerChatDrawer from './ButlerChatDrawer.vue'
 
 const props = defineProps({
   theme: { type: String, required: true },
@@ -43,6 +44,7 @@ const sidebarCollapsed = ref(false)
 const mobileNavOpen = ref(false)
 const showReminderDrawer = ref(false)
 const showNotifyModal = ref(false)
+const showButlerChat = ref(false)
 const reminderDrawerRef = ref(null)
 const isMobile = ref(false)
 const loading = ref(true)
@@ -1593,6 +1595,19 @@ onBeforeUnmount(() => {
               </NButton>
             </NBadge>
 
+            <!-- AI 个人管家对话抽屉入口 (V3.3) -->
+            <NButton
+              id="butler-chat-btn"
+              size="small"
+              type="primary"
+              secondary
+              title="一句话问管家 / 跨库检索与草稿建单"
+              aria-label="打开个人管家对话"
+              @click="showButlerChat = true"
+            >
+              ✨ 问管家
+            </NButton>
+
             <NButton type="primary" size="small" @click="openCmdModal('thought')">
               + 速记想法
             </NButton>
@@ -1893,6 +1908,13 @@ onBeforeUnmount(() => {
 
     <!-- 外部主动推送通道设置弹窗 (V3.1: 飞书 + 邮件) -->
     <NotificationSettingsModal v-model:show="showNotifyModal" />
+
+    <!-- 一句话 AI 个人管家对话抽屉 (V3.3) -->
+    <ButlerChatDrawer
+      v-model:show="showButlerChat"
+      @executed="loadAll"
+      @navigate="switchView"
+    />
   </div>
 </template>
 

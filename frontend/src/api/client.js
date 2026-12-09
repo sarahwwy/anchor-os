@@ -601,7 +601,31 @@ export const api = {
       method: 'DELETE',
     })
   },
+
+  // V3.3: 一句话 AI 个人管家（对话问答 + 草稿确认落库 + OpenAI 兼容配置）
+  getButlerAiConfig() {
+    return request('/api/butler/ai/config')
+  },
+  saveButlerAiConfig(data) {
+    return request('/api/butler/ai/config', {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    })
+  },
+  chatWithButler(message) {
+    return request('/api/butler/ai/chat', {
+      method: 'POST',
+      body: JSON.stringify({ message }),
+    })
+  },
+  executeButlerAction(type, payload) {
+    return request('/api/butler/ai/execute', {
+      method: 'POST',
+      body: JSON.stringify({ type, payload }),
+    })
+  },
 }
+
 
 
 
