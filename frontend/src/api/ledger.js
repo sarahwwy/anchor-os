@@ -127,4 +127,21 @@ export const ledgerApi = {
   deleteImportRule(id) {
     return request(`/api/ledger/import/rules/${id}`, { method: 'DELETE' })
   },
+
+  // 跨模块联动
+  syncFromMedical(recordId, data = {}) {
+    return request(`/api/ledger/entries/from-medical/${recordId}`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+  confirmSubscription(subId, data = {}) {
+    return request(`/api/ledger/entries/from-subscription/${subId}`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+  getRunwayExpense() {
+    return request('/api/ledger/reports/runway-expense')
+  },
 }

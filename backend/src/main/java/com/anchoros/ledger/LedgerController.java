@@ -20,15 +20,18 @@ public class LedgerController {
     private final LedgerService ledgerService;
     private final LedgerBudgetAndReportService budgetAndReportService;
     private final WechatBillImportService wechatImportService;
+    private final LedgerLinkService linkService;
 
     public LedgerController(
             LedgerService ledgerService,
             LedgerBudgetAndReportService budgetAndReportService,
-            WechatBillImportService wechatImportService
+            WechatBillImportService wechatImportService,
+            LedgerLinkService linkService
     ) {
         this.ledgerService = ledgerService;
         this.budgetAndReportService = budgetAndReportService;
         this.wechatImportService = wechatImportService;
+        this.linkService = linkService;
     }
 
     @GetMapping("/accounts")
@@ -204,5 +207,33 @@ public class LedgerController {
     public ApiResponse<Void> deleteImportRule(@PathVariable Long id) {
         wechatImportService.deleteRule(id);
         return ApiResponse.ok(null);
+    }
+
+    // ==================== 跨模块联动 ====================
+
+    @PostMapping("/entries/from-medical/{recordId}")
+    public ApiResponse<Map<String, Object>> syncFromMedical(
+            @PathVariable Long recordId,
+            @RequestBody(required = false) Map<String, Object> body
+    ) {
+        Long accountId = body != null && body.get("accountId") != null
+                ? ((Number) body.get("accountId")).longValue() : null;
+        boolean updateIfExists = body != null && Boolean.TRUE.equals(body.get("updateIfExists"));
+        return ApiResponse.ok(linkService.syncFromMedical(recordId, accountId, updateIfExists));
+    }
+
+    @PostMapping("/entries/from-subscription/{subId}")
+    public ApiResponse<Map<String, Object>> confirmSubscription(
+            @PathVariable Long subId,
+            @RequestBody(required = false) Map<String, Object> body
+    ) {
+        Long accountId = body != null && body.get("accountId") != null
+                ? ((Number) body.get("accountId")).longValue() : null;
+        return ApiResponse.ok(linkService.confirmSubscription(subId, accountId));
+    }
+
+    @GetMapping("/reports/runway-expense")
+    public ApiResponse<Map<String, Object>> runwayExpense() {
+        return ApiResponse.ok(linkService.getRunwayExpense());
     }
 }

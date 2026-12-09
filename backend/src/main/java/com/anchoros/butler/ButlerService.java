@@ -447,6 +447,20 @@ public class ButlerService {
             }
         }
 
+        // 规则 15 (V3.6)：固定订阅扣款待确认记账
+        List<RecurringSubscription> dueSubs = subscriptionMapper.selectList(
+                new LambdaQueryWrapper<RecurringSubscription>()
+                        .eq(RecurringSubscription::isActive, true)
+                        .isNotNull(RecurringSubscription::getNextBillingDate)
+                        .le(RecurringSubscription::getNextBillingDate, today));
+        for (RecurringSubscription s : dueSubs) {
+            upsertAlert("SUB_DUE_LEDGER_" + s.getId() + "_" + s.getNextBillingDate(),
+                    "INFO", "FINANCE",
+                    "订阅扣款待确认：" + s.getName(),
+                    "扣款日 " + s.getNextBillingDate() + "，金额 ¥" + s.getAmount() + "，可在订阅清单一键确认记账。",
+                    "finance");
+        }
+
         return listActiveAlerts();
     }
 

@@ -400,6 +400,9 @@ function downloadBackup() {
           </div>
           <div class="muted tnum" style="font-size: 12px; margin-top: 4px">
             当前自由跑道 {{ almanac.runwayMonths != null ? `${almanac.runwayMonths} 个月` : '未盘点' }}
+            <span v-if="almanac.ledgerIncome || almanac.ledgerExpense">
+              · 年度记账 收¥{{ formatMoney(almanac.ledgerIncome) }} / 支¥{{ formatMoney(almanac.ledgerExpense) }}
+            </span>
           </div>
         </NCard>
 

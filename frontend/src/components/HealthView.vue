@@ -17,6 +17,7 @@ import {
   useMessage,
 } from 'naive-ui'
 import { api } from '../api/client'
+import { ledgerApi } from '../api/ledger'
 import MedicationStockWidget from './MedicationStockWidget.vue'
 
 const props = defineProps({
@@ -1118,6 +1119,25 @@ function submitWorkout() {
             </div>
 
             <div class="flex-row" style="gap: 6px; flex-shrink: 0; flex-wrap: wrap">
+              <NButton
+                v-if="rec.costAmount && rec.costAmount > 0"
+                size="tiny"
+                secondary
+                type="primary"
+                @click="async () => {
+                  try {
+                    const r = await ledgerApi.syncFromMedical(rec.id, {})
+                    if (r.alreadySynced && !r.updated) {
+                      await ledgerApi.syncFromMedical(rec.id, { updateIfExists: true })
+                      message.success('已更新对应的记账流水')
+                    } else {
+                      message.success('已同步到记账（医疗支出）')
+                    }
+                  } catch (e) { message.error(e.message) }
+                }"
+              >
+                同步到记账
+              </NButton>
               <NButton size="tiny" secondary type="primary" @click="openCreateMed(rec.id)">+ 添处方药</NButton>
               <NButton v-if="rec.followUpDate" size="tiny" @click="addFollowUpMemo(rec)">+ 复查备忘</NButton>
               <NButton size="tiny" @click="openEditMedical(rec)">编辑</NButton>

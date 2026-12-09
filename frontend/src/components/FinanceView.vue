@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import {
   NButton,
   NCard,
@@ -17,6 +17,7 @@ import {
   useMessage,
 } from 'naive-ui'
 import { api } from '../api/client'
+import { ledgerApi } from '../api/ledger'
 import LedgerView from './LedgerView.vue'
 
 const props = defineProps({
@@ -39,6 +40,18 @@ const emit = defineEmits([
 
 const message = useMessage()
 const activeTab = ref(props.initialTab || 'snapshots')
+const runwayLedger = ref({ hasLedgerData: false, avgMonthlyExpense: null })
+
+async function loadRunwayLedger() {
+  try {
+    runwayLedger.value = await ledgerApi.getRunwayExpense()
+  } catch {
+    // ignore
+  }
+}
+
+onMounted(loadRunwayLedger)
+
 watch(
   () => props.initialTab,
   (val) => {
@@ -60,9 +73,16 @@ const latestNetWorth = computed(() => {
   )
 })
 
+const effectiveMonthlyExpense = computed(() => {
+  if (runwayLedger.value?.hasLedgerData && Number(runwayLedger.value.avgMonthlyExpense) > 0) {
+    return Number(runwayLedger.value.avgMonthlyExpense)
+  }
+  return latestSnapshot.value?.monthlyExpense || 0
+})
+
 const runwayMonths = computed(() => {
-  if (!latestSnapshot.value || !latestSnapshot.value.monthlyExpense) return null
-  return (Math.max(0, latestNetWorth.value) / latestSnapshot.value.monthlyExpense).toFixed(1)
+  if (!effectiveMonthlyExpense.value) return null
+  return (Math.max(0, latestNetWorth.value) / effectiveMonthlyExpense.value).toFixed(1)
 })
 
 const activeSubscriptions = computed(() => props.subscriptions.filter((s) => s.active))
@@ -593,6 +613,20 @@ function submitDoc() {
               <NButton size="tiny" @click="toggleSubActive(sub)">
                 {{ sub.active ? '暂停' : '启用' }}
               </NButton>
+              <NButton
+                size="tiny"
+                type="primary"
+                secondary
+                @click="async () => {
+                  try {
+                    const r = await ledgerApi.confirmSubscription(sub.id, {})
+                    message.success(r.alreadySynced ? '本期已记过账' : '已确认扣款并写入记账')
+                    loadRunwayLedger()
+                  } catch (e) { message.error(e.message) }
+                }"
+              >
+                确认扣款记账
+              </NButton>
               <NButton size="tiny" @click="openEditSub(sub)">编辑</NButton>
               <NButton size="tiny" quaternary type="error" @click="emit('delete-subscription', sub.id)">删除</NButton>
             </div>
@@ -680,7 +714,23 @@ function submitDoc() {
             <input v-model="snapForm.snapshotMonth" type="month" class="field" />
           </div>
           <div>
-            <label class="field-label">本月生活总支出 (元)</label>
+            <div style="display: flex; justify-content: space-between; align-items: center">
+              <label class="field-label">本月生活总支出 (元)</label>
+              <NButton
+                text
+                size="tiny"
+                type="primary"
+                @click="async () => {
+                  try {
+                    const r = await ledgerApi.monthlyReport(snapForm.snapshotMonth)
+                    snapForm.monthlyExpense = Number(r.totalExpense || 0)
+                    message.success('已填入记账本月支出')
+                  } catch (e) { message.error(e.message) }
+                }"
+              >
+                填入记账支出
+              </NButton>
+            </div>
             <NInputNumber v-model:value="snapForm.monthlyExpense" :min="0" :step="500" style="width: 100%" />
           </div>
         </div>

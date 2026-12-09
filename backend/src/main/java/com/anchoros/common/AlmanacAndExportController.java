@@ -6,6 +6,8 @@ import com.anchoros.finance.RecurringSubscription;
 import com.anchoros.finance.RecurringSubscriptionMapper;
 import com.anchoros.health.*;
 import com.anchoros.inbox.*;
+import com.anchoros.ledger.LedgerEntry;
+import com.anchoros.ledger.LedgerEntryMapper;
 import com.anchoros.life.*;
 import com.anchoros.mainline.*;
 import com.anchoros.pipeline.JobApplicationMapper;
@@ -21,6 +23,8 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -59,6 +63,7 @@ public class AlmanacAndExportController {
     private final PersonalDocumentMapper documentMapper;
     private final ImportantPersonMapper personMapper;
     private final DailyReviewMapper reviewMapper;
+    private final LedgerEntryMapper ledgerEntryMapper;
 
     public AlmanacAndExportController(
             MainlineGoalMapper goalMapper,
@@ -84,7 +89,8 @@ public class AlmanacAndExportController {
             PersonalReminderMapper personalReminderMapper,
             PersonalDocumentMapper documentMapper,
             ImportantPersonMapper personMapper,
-            DailyReviewMapper reviewMapper
+            DailyReviewMapper reviewMapper,
+            LedgerEntryMapper ledgerEntryMapper
     ) {
         this.goalMapper = goalMapper;
         this.taskMapper = taskMapper;
@@ -110,6 +116,7 @@ public class AlmanacAndExportController {
         this.documentMapper = documentMapper;
         this.personMapper = personMapper;
         this.reviewMapper = reviewMapper;
+        this.ledgerEntryMapper = ledgerEntryMapper;
     }
 
     public record ReminderItem(
@@ -139,7 +146,10 @@ public class AlmanacAndExportController {
             long incubatedIdeasCount,
             Double latestNetWorth,
             Double runwayMonths,
-            List<String> highlights
+            List<String> highlights,
+            BigDecimal ledgerIncome,
+            BigDecimal ledgerExpense,
+            BigDecimal ledgerBalance
     ) {}
 
     @GetMapping("/api/reviews/almanac")
@@ -223,6 +233,24 @@ public class AlmanacAndExportController {
                 .limit(2)
                 .forEach(r -> highlights.add(r.getReviewDate() + " 高光：" + r.getProgressNote()));
 
+        List<LedgerEntry> yearLedger = ledgerEntryMapper.selectList(
+                new LambdaQueryWrapper<LedgerEntry>()
+                        .ne(LedgerEntry::getEntryType, "TRANSFER")
+                        .ge(LedgerEntry::getEntryDate, start)
+                        .le(LedgerEntry::getEntryDate, end)
+        );
+        BigDecimal ledgerIncome = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal ledgerExpense = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        for (LedgerEntry e : yearLedger) {
+            if (e.getAmount() == null) continue;
+            if ("INCOME".equals(e.getEntryType())) {
+                ledgerIncome = ledgerIncome.add(e.getAmount());
+            } else if ("EXPENSE".equals(e.getEntryType())) {
+                ledgerExpense = ledgerExpense.add(e.getAmount());
+            }
+        }
+        BigDecimal ledgerBalance = ledgerIncome.subtract(ledgerExpense);
+
         return ApiResponse.ok(new LifeAlmanac(
                 targetYear,
                 completedTasks,
@@ -241,7 +269,10 @@ public class AlmanacAndExportController {
                 incubatedIdeas,
                 latestNetWorth,
                 runwayMonths,
-                highlights
+                highlights,
+                ledgerIncome,
+                ledgerExpense,
+                ledgerBalance
         ));
     }
 
