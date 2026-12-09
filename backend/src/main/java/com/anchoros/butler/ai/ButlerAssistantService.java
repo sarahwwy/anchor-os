@@ -8,6 +8,7 @@ import com.anchoros.finance.RecurringSubscriptionMapper;
 import com.anchoros.health.*;
 import com.anchoros.inbox.InboxService;
 import com.anchoros.inbox.ThoughtCategory;
+import com.anchoros.ledger.*;
 import com.anchoros.life.*;
 import com.anchoros.mainline.FocusTask;
 import com.anchoros.mainline.FocusTaskMapper;
@@ -22,6 +23,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -29,6 +32,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.regex.Matcher;
@@ -47,6 +51,7 @@ public class ButlerAssistantService {
     private static final Pattern ISO_DATE_PATTERN = Pattern.compile("(\\d{4}-\\d{2}-\\d{2})");
     private static final Pattern TIME_COLON_PATTERN = Pattern.compile("(\\d{1,2})[:：](\\d{2})");
     private static final Pattern TIME_CN_PATTERN = Pattern.compile("(上午|早上|中午|下午|晚上)?\\s*(\\d{1,2})\\s*点(半|(\\d{1,2})分?)?");
+    private static final Pattern LEDGER_AMOUNT_PATTERN = Pattern.compile("(\\d+(?:\\.\\d{1,2})?)\\s*(?:元|块|块钱|¥)");
 
     private final ButlerAiConfigMapper configMapper;
     private final ButlerService butlerService;
@@ -65,6 +70,11 @@ public class ButlerAssistantService {
     private final ImportantPersonMapper personMapper;
     private final AssetSnapshotMapper snapshotMapper;
     private final RecurringSubscriptionMapper subscriptionMapper;
+    private final LedgerService ledgerService;
+    private final LedgerAccountMapper ledgerAccountMapper;
+    private final LedgerCategoryMapper ledgerCategoryMapper;
+    private final LedgerBudgetAndReportService ledgerBudgetService;
+    private final HealthIndicatorService indicatorService;
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10))
@@ -88,6 +98,11 @@ public class ButlerAssistantService {
             ImportantPersonMapper personMapper,
             AssetSnapshotMapper snapshotMapper,
             RecurringSubscriptionMapper subscriptionMapper,
+            LedgerService ledgerService,
+            LedgerAccountMapper ledgerAccountMapper,
+            LedgerCategoryMapper ledgerCategoryMapper,
+            LedgerBudgetAndReportService ledgerBudgetService,
+            HealthIndicatorService indicatorService,
             ObjectMapper objectMapper
     ) {
         this.configMapper = configMapper;
@@ -107,6 +122,11 @@ public class ButlerAssistantService {
         this.personMapper = personMapper;
         this.snapshotMapper = snapshotMapper;
         this.subscriptionMapper = subscriptionMapper;
+        this.ledgerService = ledgerService;
+        this.ledgerAccountMapper = ledgerAccountMapper;
+        this.ledgerCategoryMapper = ledgerCategoryMapper;
+        this.ledgerBudgetService = ledgerBudgetService;
+        this.indicatorService = indicatorService;
         this.objectMapper = objectMapper;
     }
 
@@ -289,6 +309,34 @@ public class ButlerAssistantService {
                 );
                 yield new ExecuteResult(true, norm, "已登记就医记录：「" + diseaseName + "」", "health");
             }
+            case "CREATE_LEDGER_ENTRY" -> {
+                String entryType = str(data.get("entryType"), "EXPENSE").toUpperCase();
+                BigDecimal amount = data.get("amount") != null
+                        ? new BigDecimal(String.valueOf(data.get("amount"))) : BigDecimal.ZERO;
+                LocalDate entryDate = parseDate(data.get("entryDate"));
+                Long accountId = data.get("accountId") != null ? ((Number) data.get("accountId")).longValue() : null;
+                Long categoryId = data.get("categoryId") != null ? ((Number) data.get("categoryId")).longValue() : null;
+                String note = str(data.get("note"), "");
+                String merchant = str(data.get("merchant"), "");
+                if (accountId == null) {
+                    List<LedgerAccount> accs = ledgerAccountMapper.selectList(
+                            new LambdaQueryWrapper<LedgerAccount>().eq(LedgerAccount::getActive, true));
+                    if (accs.isEmpty()) throw new IllegalArgumentException("请先创建一个记账账户");
+                    accountId = accs.getFirst().getId();
+                }
+                if (categoryId == null) {
+                    ledgerService.ensureBuiltinCategories();
+                    List<LedgerCategory> cats = ledgerCategoryMapper.selectList(
+                            new LambdaQueryWrapper<LedgerCategory>()
+                                    .eq(LedgerCategory::getDirection, entryType)
+                                    .eq(LedgerCategory::getActive, true));
+                    if (!cats.isEmpty()) categoryId = cats.getFirst().getId();
+                }
+                ledgerService.createEntry(new LedgerService.EntryRequest(
+                        entryType, amount, entryDate != null ? entryDate : LocalDate.now(), null,
+                        accountId, null, categoryId, merchant, note, null, null, "BUTLER", null));
+                yield new ExecuteResult(true, norm, "已记一笔：" + ("INCOME".equals(entryType) ? "+" : "-") + "¥" + amount + " " + note, "finance");
+            }
             default -> throw new IllegalArgumentException("暂不支持该管家动作类型: " + type);
         };
     }
@@ -420,25 +468,94 @@ public class ButlerAssistantService {
                             "mind",
                             payload
                     ));
+                    continue;
                 }
+            }
+
+            // 5. 一句话记账动作（如："午饭花了32块，微信付的"）
+            Matcher amtMatcher = LEDGER_AMOUNT_PATTERN.matcher(seg);
+            if (amtMatcher.find() && containsAny(seg, "花", "消费", "买", "付", "吃", "打车", "收到", "收入", "入账", "工资", "报销", "记账")) {
+                BigDecimal amount = new BigDecimal(amtMatcher.group(1));
+                String entryType = containsAny(seg, "收到", "收入", "入账", "工资", "报销") ? "INCOME" : "EXPENSE";
+                LocalDate date = extractRelativeDate(seg, today);
+                Long matchedAccId = matchAccountIdByText(seg);
+                Long matchedCatId = matchCategoryIdByText(seg, entryType);
+                Map<String, Object> payload = new LinkedHashMap<>();
+                payload.put("entryType", entryType);
+                payload.put("amount", amount);
+                payload.put("entryDate", date.toString());
+                if (matchedAccId != null) payload.put("accountId", matchedAccId);
+                if (matchedCatId != null) payload.put("categoryId", matchedCatId);
+                payload.put("note", seg);
+                actions.add(new DraftAction(
+                        UUID.randomUUID().toString().substring(0, 8),
+                        "CREATE_LEDGER_ENTRY",
+                        "记一笔",
+                        ("INCOME".equals(entryType) ? "收入 +" : "支出 -") + "¥" + amount + " · " + seg,
+                        "finance",
+                        payload
+                ));
             }
         }
         return actions;
+    }
+
+    private Long matchAccountIdByText(String seg) {
+        List<LedgerAccount> accs = ledgerAccountMapper.selectList(
+                new LambdaQueryWrapper<LedgerAccount>().eq(LedgerAccount::getActive, true));
+        for (LedgerAccount a : accs) {
+            if (seg.contains(a.getName())) return a.getId();
+        }
+        if (seg.contains("微信")) {
+            return accs.stream().filter(a -> a.getName().contains("微信")).map(LedgerAccount::getId).findFirst().orElse(null);
+        }
+        if (seg.contains("支付宝")) {
+            return accs.stream().filter(a -> a.getName().contains("支付宝")).map(LedgerAccount::getId).findFirst().orElse(null);
+        }
+        if (seg.contains("现金")) {
+            return accs.stream().filter(a -> a.getName().contains("现金")).map(LedgerAccount::getId).findFirst().orElse(null);
+        }
+        return accs.isEmpty() ? null : accs.getFirst().getId();
+    }
+
+    private Long matchCategoryIdByText(String seg, String entryType) {
+        ledgerService.ensureBuiltinCategories();
+        List<LedgerCategory> cats = ledgerCategoryMapper.selectList(
+                new LambdaQueryWrapper<LedgerCategory>()
+                        .eq(LedgerCategory::getDirection, entryType)
+                        .eq(LedgerCategory::getActive, true));
+        if ("EXPENSE".equals(entryType)) {
+            if (containsAny(seg, "午饭", "晚饭", "早饭", "饭", "咖啡", "奶茶", "吃", "外卖")) {
+                return cats.stream().filter(c -> "餐饮".equals(c.getName())).map(LedgerCategory::getId).findFirst().orElse(null);
+            }
+            if (containsAny(seg, "打车", "地铁", "公交", "高铁", "机票", "加油")) {
+                return cats.stream().filter(c -> "交通".equals(c.getName())).map(LedgerCategory::getId).findFirst().orElse(null);
+            }
+            if (containsAny(seg, "药", "看病", "挂号", "体检")) {
+                return cats.stream().filter(c -> "医疗".equals(c.getName())).map(LedgerCategory::getId).findFirst().orElse(null);
+            }
+        }
+        for (LedgerCategory c : cats) {
+            if (seg.contains(c.getName())) return c.getId();
+        }
+        return cats.isEmpty() ? null : cats.getFirst().getId();
     }
 
     private String answerFromLocalDatabase(String msg) {
         LocalDate today = LocalDate.now();
         List<String> blocks = new ArrayList<>();
 
-        // 1. 看病 / 病程 / 用药 / 体检
-        if (containsAny(msg, "病", "医", "牙", "药", "体检", "复查", "健康", "咽喉", "挂号")) {
+        // 1. 看病 / 病程 / 用药 / 体检指标
+        List<HealthService.MedicationPlanView> activeMeds = healthService.listMedicationPlans(today).stream()
+                .filter(HealthService.MedicationPlanView::active)
+                .toList();
+        boolean mentionsDrug = activeMeds.stream()
+                .anyMatch(m -> m.drugName() != null && msg.contains(m.drugName()));
+        if (mentionsDrug || containsAny(msg, "病", "医", "牙", "药", "体检", "复查", "健康", "咽喉", "挂号", "指标", "血脂", "血糖", "尿酸", "蛋白", "血压", "ldl")) {
             List<MedicalCase> cases = medicalCaseMapper.selectList(null);
             List<MedicalRecord> records = medicalRecordMapper.selectList(
                     new LambdaQueryWrapper<MedicalRecord>().orderByDesc(MedicalRecord::getVisitDate)
             );
-            List<HealthService.MedicationPlanView> activeMeds = healthService.listMedicationPlans(today).stream()
-                    .filter(HealthService.MedicationPlanView::active)
-                    .toList();
 
             double totalCost = records.stream()
                     .filter(r -> r.getCostAmount() != null)
@@ -460,21 +577,79 @@ public class ButlerAssistantService {
                 for (var m : activeMeds) {
                     long taken = m.slots().stream().filter(s -> m.todayTakenSlots().contains(s)).count();
                     sb.append("  · ").append(m.drugName()).append("（").append(m.dosage()).append(" · ").append(m.frequency())
-                            .append("，今日已打卡 ").append(taken).append("/").append(m.slots().size()).append("）\n");
+                            .append("，今日已打卡 ").append(taken).append("/").append(m.slots().size());
+                    if (m.daysLeft() != null) {
+                        sb.append("，剩余可用 ").append(m.daysLeft()).append(" 天，预计 ").append(m.runOutDate()).append(" 用完");
+                    }
+                    sb.append("）\n");
+                }
+            }
+
+            // 指标趋势查询
+            List<IndicatorDefinition> defs = indicatorService.listDefinitions();
+            for (IndicatorDefinition def : defs) {
+                String lowerMsg = msg.toLowerCase(Locale.ROOT);
+                boolean matched = lowerMsg.contains(def.getName().toLowerCase(Locale.ROOT))
+                        || lowerMsg.contains(def.getCode().toLowerCase(Locale.ROOT))
+                        || ("LDL_C".equals(def.getCode()) && lowerMsg.contains("ldl"));
+                if (matched) {
+                    List<Map<String, Object>> series = indicatorService.trend(List.of(def.getCode()), "all");
+                    if (!series.isEmpty()) {
+                        @SuppressWarnings("unchecked")
+                        List<Map<String, Object>> pts = (List<Map<String, Object>>) series.getFirst().get("points");
+                        if (pts != null && !pts.isEmpty()) {
+                            int fromIdx = Math.max(0, pts.size() - 3);
+                            List<Map<String, Object>> recent = pts.subList(fromIdx, pts.size());
+                            StringBuilder vals = new StringBuilder();
+                            for (Map<String, Object> pt : recent) {
+                                if (!vals.isEmpty()) vals.append(" → ");
+                                vals.append(pt.get("date")).append(": ").append(pt.get("value")).append(" ").append(def.getUnit());
+                            }
+                            String trendDesc = "平稳";
+                            if (recent.size() >= 2) {
+                                BigDecimal first = new BigDecimal(String.valueOf(recent.getFirst().get("value")));
+                                BigDecimal last = new BigDecimal(String.valueOf(recent.getLast().get("value")));
+                                if (first.compareTo(BigDecimal.ZERO) != 0) {
+                                    BigDecimal pct = last.subtract(first).abs()
+                                            .multiply(new BigDecimal("100"))
+                                            .divide(first.abs(), 1, RoundingMode.HALF_UP);
+                                    if (pct.compareTo(new BigDecimal("5")) >= 0) {
+                                        trendDesc = last.compareTo(first) > 0 ? "上升" : "下降";
+                                    }
+                                }
+                            }
+                            sb.append("- ").append(def.getName()).append(" 最近趋势（").append(trendDesc).append("）：").append(vals).append("\n");
+                        }
+                    }
                 }
             }
             blocks.add(sb.toString().trim());
         }
 
-        // 2. 财务 / 资产 / 自由跑道 / 固定订阅
-        if (containsAny(msg, "钱", "资产", "净资产", "跑道", "安全垫", "订阅", "扣费", "财务", "开销", "支出")) {
+        // 2. 财务 / 资产 / 自由跑道 / 固定订阅 / 收支记账与预算
+        if (containsAny(msg, "钱", "资产", "净资产", "跑道", "安全垫", "订阅", "扣费", "财务", "开销", "支出", "预算", "余额", "收入", "花")) {
             List<AssetSnapshot> snaps = snapshotMapper.selectList(
                     new LambdaQueryWrapper<AssetSnapshot>().orderByDesc(AssetSnapshot::getSnapshotMonth)
             );
             List<RecurringSubscription> subs = subscriptionMapper.selectList(
                     new LambdaQueryWrapper<RecurringSubscription>().eq(RecurringSubscription::isActive, true)
             );
-            StringBuilder sb = new StringBuilder("【财务安全垫与订阅】\n");
+            StringBuilder sb = new StringBuilder("【财务安全垫、收支与订阅】\n");
+            String curMonth = YearMonth.from(today).toString();
+            Map<String, Object> mReport = ledgerBudgetService.monthlyReport(curMonth);
+            Map<String, Object> mBudgets = ledgerBudgetService.getBudgets(curMonth);
+            Map<String, Object> accSummary = ledgerService.listAccounts();
+            sb.append("- 本月记账（").append(curMonth).append("）：收入 ¥").append(mReport.get("totalIncome"))
+                    .append(" · 支出 ¥").append(mReport.get("totalExpense"))
+                    .append(" · 结余 ¥").append(mReport.get("balance")).append("。\n");
+            @SuppressWarnings("unchecked")
+            Map<String, Object> totalBudget = (Map<String, Object>) mBudgets.get("totalBudget");
+            if (totalBudget != null && totalBudget.get("amount") != null) {
+                sb.append("- 本月总预算：已用 ").append(totalBudget.get("percent")).append("%（¥")
+                        .append(totalBudget.get("spent")).append(" / ¥").append(totalBudget.get("amount")).append("）。\n");
+            }
+            sb.append("- 记账账户净总额：¥").append(accSummary.get("totalBalance")).append("。\n");
+
             if (!snaps.isEmpty()) {
                 AssetSnapshot latest = snaps.get(0);
                 double net = latest.getNetWorth();
@@ -486,17 +661,11 @@ public class ButlerAssistantService {
                 } else {
                     sb.append("。\n");
                 }
-            } else {
-                sb.append("- 暂未记录月度资产盘点。\n");
             }
             double monthlySubs = subs.stream()
                     .mapToDouble(s -> "YEARLY".equals(s.getBillingCycle()) ? s.getAmount() / 12.0 : s.getAmount())
                     .sum();
-            sb.append("- 生效中固定订阅 ").append(subs.size()).append(" 项，折合月均 ¥").append(String.format("%.0f", monthlySubs)).append("：");
-            for (RecurringSubscription s : subs.stream().limit(4).toList()) {
-                sb.append("\n  · ").append(s.getName()).append(" ¥").append(s.getAmount())
-                        .append("（下次续费 ").append(s.getNextBillingDate() != null ? s.getNextBillingDate() : "待定").append("）");
-            }
+            sb.append("- 生效中固定订阅 ").append(subs.size()).append(" 项，折合月均 ¥").append(String.format("%.0f", monthlySubs)).append("。");
             blocks.add(sb.toString().trim());
         }
 

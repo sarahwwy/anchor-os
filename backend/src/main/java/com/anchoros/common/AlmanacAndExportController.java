@@ -6,8 +6,7 @@ import com.anchoros.finance.RecurringSubscription;
 import com.anchoros.finance.RecurringSubscriptionMapper;
 import com.anchoros.health.*;
 import com.anchoros.inbox.*;
-import com.anchoros.ledger.LedgerEntry;
-import com.anchoros.ledger.LedgerEntryMapper;
+import com.anchoros.ledger.*;
 import com.anchoros.life.*;
 import com.anchoros.mainline.*;
 import com.anchoros.pipeline.JobApplicationMapper;
@@ -52,6 +51,9 @@ public class AlmanacAndExportController {
     private final MedicalRecordMapper medicalMapper;
     private final MedicationPlanMapper medPlanMapper;
     private final MedicationLogMapper medLogMapper;
+    private final MedicationStockLogMapper medStockLogMapper;
+    private final IndicatorDefinitionMapper indicatorDefMapper;
+    private final HealthIndicatorMapper indicatorMapper;
     private final WorkoutLogMapper workoutMapper;
     private final HabitMapper habitMapper;
     private final HabitCheckinMapper checkinMapper;
@@ -64,6 +66,10 @@ public class AlmanacAndExportController {
     private final ImportantPersonMapper personMapper;
     private final DailyReviewMapper reviewMapper;
     private final LedgerEntryMapper ledgerEntryMapper;
+    private final LedgerAccountMapper ledgerAccountMapper;
+    private final LedgerCategoryMapper ledgerCategoryMapper;
+    private final LedgerBudgetMapper ledgerBudgetMapper;
+    private final LedgerImportRuleMapper ledgerImportRuleMapper;
 
     public AlmanacAndExportController(
             MainlineGoalMapper goalMapper,
@@ -79,6 +85,9 @@ public class AlmanacAndExportController {
             MedicalRecordMapper medicalMapper,
             MedicationPlanMapper medPlanMapper,
             MedicationLogMapper medLogMapper,
+            MedicationStockLogMapper medStockLogMapper,
+            IndicatorDefinitionMapper indicatorDefMapper,
+            HealthIndicatorMapper indicatorMapper,
             WorkoutLogMapper workoutMapper,
             HabitMapper habitMapper,
             HabitCheckinMapper checkinMapper,
@@ -90,7 +99,11 @@ public class AlmanacAndExportController {
             PersonalDocumentMapper documentMapper,
             ImportantPersonMapper personMapper,
             DailyReviewMapper reviewMapper,
-            LedgerEntryMapper ledgerEntryMapper
+            LedgerEntryMapper ledgerEntryMapper,
+            LedgerAccountMapper ledgerAccountMapper,
+            LedgerCategoryMapper ledgerCategoryMapper,
+            LedgerBudgetMapper ledgerBudgetMapper,
+            LedgerImportRuleMapper ledgerImportRuleMapper
     ) {
         this.goalMapper = goalMapper;
         this.taskMapper = taskMapper;
@@ -105,6 +118,9 @@ public class AlmanacAndExportController {
         this.medicalMapper = medicalMapper;
         this.medPlanMapper = medPlanMapper;
         this.medLogMapper = medLogMapper;
+        this.medStockLogMapper = medStockLogMapper;
+        this.indicatorDefMapper = indicatorDefMapper;
+        this.indicatorMapper = indicatorMapper;
         this.workoutMapper = workoutMapper;
         this.habitMapper = habitMapper;
         this.checkinMapper = checkinMapper;
@@ -117,6 +133,10 @@ public class AlmanacAndExportController {
         this.personMapper = personMapper;
         this.reviewMapper = reviewMapper;
         this.ledgerEntryMapper = ledgerEntryMapper;
+        this.ledgerAccountMapper = ledgerAccountMapper;
+        this.ledgerCategoryMapper = ledgerCategoryMapper;
+        this.ledgerBudgetMapper = ledgerBudgetMapper;
+        this.ledgerImportRuleMapper = ledgerImportRuleMapper;
     }
 
     public record ReminderItem(
@@ -407,6 +427,14 @@ public class AlmanacAndExportController {
         backup.put("importantPeople", personMapper.selectList(null));
         backup.put("personalReminders", personalReminderMapper.selectList(null));
         backup.put("dailyReviews", reviewMapper.selectList(null));
+        backup.put("ledgerAccounts", ledgerAccountMapper.selectList(null));
+        backup.put("ledgerCategories", ledgerCategoryMapper.selectList(null));
+        backup.put("ledgerEntries", ledgerEntryMapper.selectList(null));
+        backup.put("ledgerBudgets", ledgerBudgetMapper.selectList(null));
+        backup.put("ledgerImportRules", ledgerImportRuleMapper.selectList(null));
+        backup.put("medicationStockLogs", medStockLogMapper.selectList(null));
+        backup.put("indicatorDefinitions", indicatorDefMapper.selectList(null));
+        backup.put("healthIndicators", indicatorMapper.selectList(null));
 
         String filename = "anchor-os-backup-" + LocalDate.now() + ".json";
         return ResponseEntity.ok()
