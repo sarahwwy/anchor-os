@@ -704,7 +704,89 @@ class AnchorOsApiTest {
                 .andExpect(jsonPath("$.data.draftProgressNote").isNotEmpty())
                 .andExpect(jsonPath("$.data.suggestedEnergy").isNumber());
     }
+
+    @Test
+    void v31_notificationChannelsFeishuAndEmailDryRun() throws Exception {
+        // 1. 查询支持的推送渠道类型（含 FEISHU / EMAIL 与预留扩展槽位）
+        mockMvc.perform(get("/api/butler/notifications/types"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(org.hamcrest.Matchers.greaterThanOrEqualTo(5)));
+
+        // 2. 新建飞书机器人推送渠道并验证签名密钥脱敏返回
+        MvcResult feishuRes = mockMvc.perform(post("/api/butler/notifications/channels")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "channelType": "FEISHU",
+                                  "name": "个人飞书管家群",
+                                  "enabled": true,
+                                  "dailyBriefingEnabled": true,
+                                  "briefingTime": "08:30",
+                                  "alertPushEnabled": true,
+                                  "config": {
+                                    "webhookUrl": "https://open.feishu.cn/open-apis/bot/v2/hook/demo-token",
+                                    "secret": "my-feishu-sign-secret"
+                                  }
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.channelType").value("FEISHU"))
+                .andExpect(jsonPath("$.data.config.secret").value("******"))
+                .andReturn();
+        long feishuId = objectMapper.readTree(feishuRes.getResponse().getContentAsString())
+                .path("data").path("id").asLong();
+
+        // 3. 新建 SMTP 邮件推送渠道并验证授权码脱敏返回
+        MvcResult emailRes = mockMvc.perform(post("/api/butler/notifications/channels")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "channelType": "EMAIL",
+                                  "name": "个人 QQ 邮箱晨报",
+                                  "enabled": true,
+                                  "dailyBriefingEnabled": true,
+                                  "briefingTime": "08:30",
+                                  "alertPushEnabled": false,
+                                  "config": {
+                                    "smtpHost": "smtp.qq.com",
+                                    "smtpPort": 465,
+                                    "ssl": true,
+                                    "username": "anchor@qq.com",
+                                    "password": "smtp-auth-password",
+                                    "fromEmail": "anchor@qq.com",
+                                    "toEmail": "me@example.com"
+                                  }
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.channelType").value("EMAIL"))
+                .andExpect(jsonPath("$.data.config.password").value("******"))
+                .andReturn();
+        long emailId = objectMapper.readTree(emailRes.getResponse().getContentAsString())
+                .path("data").path("id").asLong();
+
+        // 4. 分别对飞书与邮件渠道执行 dryRun 连通测试
+        mockMvc.perform(post("/api/butler/notifications/channels/" + feishuId + "/test?dryRun=true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("DRY_RUN"))
+                .andExpect(jsonPath("$.data.channelType").value("FEISHU"));
+
+        mockMvc.perform(post("/api/butler/notifications/channels/" + emailId + "/test?dryRun=true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("DRY_RUN"))
+                .andExpect(jsonPath("$.data.channelType").value("EMAIL"));
+
+        // 5. 触发一次今日晨报批量推送（dryRun）并核查推送日志记录
+        mockMvc.perform(post("/api/butler/notifications/briefing/push?dryRun=true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(2));
+
+        mockMvc.perform(get("/api/butler/notifications/logs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(org.hamcrest.Matchers.greaterThanOrEqualTo(4)));
+    }
 }
+
 
 
 

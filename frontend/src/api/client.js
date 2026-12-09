@@ -516,7 +516,46 @@ export const api = {
   getEveningDraft() {
     return request('/api/butler/evening-draft')
   },
+
+  // V3.1: 外部主动推送通道（飞书 Webhook + SMTP 邮件 + 可插拔扩展架构）
+  listNotificationTypes() {
+    return request('/api/butler/notifications/types')
+  },
+  listNotificationChannels() {
+    return request('/api/butler/notifications/channels')
+  },
+  createNotificationChannel(data) {
+    return request('/api/butler/notifications/channels', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+  updateNotificationChannel(id, data) {
+    return request(`/api/butler/notifications/channels/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    })
+  },
+  deleteNotificationChannel(id) {
+    return request(`/api/butler/notifications/channels/${id}`, {
+      method: 'DELETE',
+    })
+  },
+  testNotificationChannel(id, dryRun = false) {
+    return request(`/api/butler/notifications/channels/${id}/test?dryRun=${dryRun}`, {
+      method: 'POST',
+    })
+  },
+  pushBriefingNow(dryRun = false) {
+    return request(`/api/butler/notifications/briefing/push?dryRun=${dryRun}`, {
+      method: 'POST',
+    })
+  },
+  listNotificationLogs() {
+    return request('/api/butler/notifications/logs')
+  },
 }
+
 
 
 

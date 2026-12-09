@@ -301,6 +301,37 @@ CREATE TABLE IF NOT EXISTS butler_alerts (
     created_at TIMESTAMP NOT NULL
 );
 
+-- V3.1: 外部主动推送渠道与发送记录（飞书 / 邮件 / 可扩展多渠道）
+CREATE TABLE IF NOT EXISTS notification_channels (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    channel_type VARCHAR(24) NOT NULL,
+    name VARCHAR(80) NOT NULL,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    daily_briefing_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    briefing_time VARCHAR(5) DEFAULT '08:30',
+    alert_push_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    config_json VARCHAR(2500),
+    last_sent_at TIMESTAMP,
+    last_status VARCHAR(24),
+    last_error VARCHAR(500),
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS notification_logs (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    channel_id BIGINT,
+    channel_type VARCHAR(24) NOT NULL,
+    channel_name VARCHAR(80),
+    event_type VARCHAR(32) NOT NULL,
+    title VARCHAR(160) NOT NULL,
+    content VARCHAR(3000),
+    status VARCHAR(24) NOT NULL,
+    detail VARCHAR(500),
+    sent_at TIMESTAMP NOT NULL
+);
+
+
 
 
 

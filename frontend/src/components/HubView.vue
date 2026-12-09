@@ -27,6 +27,7 @@ const emit = defineEmits([
   'dismiss-butler-alert',
   'open-evening-draft',
   'save-evening-review',
+  'open-notify-settings',
   'create-task',
   'toggle-task',
   'delete-task',
@@ -162,6 +163,7 @@ function handleThoughtKeydown(e) {
       @navigate="(d) => emit('navigate', d)"
       @open-evening-draft="(cb) => emit('open-evening-draft', cb)"
       @save-evening-review="(p) => emit('save-evening-review', p)"
+      @open-notify-settings="emit('open-notify-settings')"
     />
 
     <!-- 顶部唯一核心主线锚点横幅 -->

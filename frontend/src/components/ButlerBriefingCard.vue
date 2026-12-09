@@ -13,6 +13,7 @@ const emit = defineEmits([
   'navigate',
   'open-evening-draft',
   'save-evening-review',
+  'open-notify-settings',
 ])
 
 const collapsed = ref(false)
@@ -94,6 +95,7 @@ function submitEveningReview() {
         <NButton size="tiny" secondary type="primary" :loading="eveningLoading" @click="triggerEveningDraft">
           晚间一键收口
         </NButton>
+        <NButton size="tiny" secondary @click="emit('open-notify-settings')">推送设置</NButton>
         <NButton size="tiny" :loading="patrolling" @click="emit('patrol')">重新巡检</NButton>
         <NButton size="tiny" quaternary @click="collapsed = !collapsed">
           {{ collapsed ? '展开' : '收起' }}

@@ -25,6 +25,7 @@ import FinanceView from './FinanceView.vue'
 import LifeView from './LifeView.vue'
 import ReviewView from './ReviewView.vue'
 import ReminderDrawer from './ReminderDrawer.vue'
+import NotificationSettingsModal from './NotificationSettingsModal.vue'
 
 const props = defineProps({
   theme: { type: String, required: true },
@@ -41,6 +42,7 @@ const workInitialTab = ref('milestones')
 const sidebarCollapsed = ref(false)
 const mobileNavOpen = ref(false)
 const showReminderDrawer = ref(false)
+const showNotifyModal = ref(false)
 const reminderDrawerRef = ref(null)
 const isMobile = ref(false)
 const loading = ref(true)
@@ -1539,6 +1541,7 @@ onBeforeUnmount(() => {
               @dismiss-butler-alert="handleDismissButlerAlert"
               @open-evening-draft="handleOpenEveningDraft"
               @save-evening-review="handleSaveReview"
+              @open-notify-settings="showNotifyModal = true"
               @create-task="handleCreateTask"
               @toggle-task="handleToggleTask"
               @delete-task="handleDeleteTask"
@@ -1790,7 +1793,11 @@ onBeforeUnmount(() => {
       @delete-reminder="handleDeleteReminder"
       @toggle-dose="handleToggleDose"
       @navigate="switchView"
+      @open-notify-settings="showNotifyModal = true"
     />
+
+    <!-- 外部主动推送通道设置弹窗 (V3.1: 飞书 + 邮件) -->
+    <NotificationSettingsModal v-model:show="showNotifyModal" />
   </div>
 </template>
 

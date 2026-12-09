@@ -35,6 +35,7 @@ const emit = defineEmits([
   'delete-reminder',
   'toggle-dose',
   'navigate',
+  'open-notify-settings',
 ])
 
 const message = useMessage()
@@ -250,11 +251,14 @@ defineExpose({ openCreate })
 
       <div style="display: flex; flex-direction: column; gap: 16px">
         <div class="flex-between" style="gap: 8px; flex-wrap: wrap">
-          <NTabs v-model:value="activeTab" type="segment" size="small" style="flex: 1; min-width: 240px">
+          <NTabs v-model:value="activeTab" type="segment" size="small" style="flex: 1; min-width: 200px">
             <NTab name="upcoming">待办与用药 ({{ pendingReminders.length }})</NTab>
             <NTab name="done">已完成 ({{ doneReminders.length }})</NTab>
           </NTabs>
-          <NButton size="tiny" secondary @click="requestBrowserNotify">桌面通知</NButton>
+          <div class="flex-row" style="gap: 6px">
+            <NButton size="tiny" secondary type="primary" @click="emit('open-notify-settings')">飞书/邮件推送</NButton>
+            <NButton size="tiny" secondary @click="requestBrowserNotify">桌面通知</NButton>
+          </div>
         </div>
 
         <!-- Tab 1: 今日用药 + 待办提醒 + 跨模块自动提醒 -->
