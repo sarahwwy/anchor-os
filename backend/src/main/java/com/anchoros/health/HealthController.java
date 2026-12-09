@@ -5,6 +5,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
@@ -33,14 +34,30 @@ public class HealthController {
     public record SaveMedicalRequest(
             LocalDate visitDate,
             @Size(max = 24) String recordType,
+            @Size(max = 120) String diseaseName,
             @NotBlank(message = "医院或机构名称不能为空") @Size(max = 120) String hospital,
             @Size(max = 80) String department,
+            @Size(max = 60) String doctorName,
+            Double costAmount,
             @Size(max = 500) String symptoms,
             @Size(max = 500) String diagnosis,
             @Size(max = 800) String medications,
             LocalDate followUpDate,
             @Size(max = 2000) String attachmentUrls,
             @Size(max = 1500) String notes
+    ) {}
+
+    public record SaveMedicationRequest(
+            Long medicalRecordId,
+            @NotBlank(message = "药品名称不能为空") @Size(max = 120) String drugName,
+            @Size(max = 80) String dosage,
+            @Size(max = 60) String frequency,
+            @Size(max = 300) String timingNote,
+            @Size(max = 120) String remindTimes,
+            LocalDate startDate,
+            LocalDate endDate,
+            Boolean active,
+            @Size(max = 500) String notes
     ) {}
 
     public record CreateWorkoutRequest(
@@ -74,8 +91,8 @@ public class HealthController {
     @PostMapping("/medical")
     public ApiResponse<MedicalRecord> createMedical(@Valid @RequestBody SaveMedicalRequest req) {
         return ApiResponse.ok(healthService.createMedicalRecord(
-                req.visitDate(), req.recordType(), req.hospital(), req.department(),
-                req.symptoms(), req.diagnosis(), req.medications(),
+                req.visitDate(), req.recordType(), req.diseaseName(), req.hospital(), req.department(),
+                req.doctorName(), req.costAmount(), req.symptoms(), req.diagnosis(), req.medications(),
                 req.followUpDate(), req.attachmentUrls(), req.notes()
         ));
     }
@@ -83,8 +100,8 @@ public class HealthController {
     @PutMapping("/medical/{id}")
     public ApiResponse<MedicalRecord> updateMedical(@PathVariable Long id, @Valid @RequestBody SaveMedicalRequest req) {
         return ApiResponse.ok(healthService.updateMedicalRecord(
-                id, req.visitDate(), req.recordType(), req.hospital(), req.department(),
-                req.symptoms(), req.diagnosis(), req.medications(),
+                id, req.visitDate(), req.recordType(), req.diseaseName(), req.hospital(), req.department(),
+                req.doctorName(), req.costAmount(), req.symptoms(), req.diagnosis(), req.medications(),
                 req.followUpDate(), req.attachmentUrls(), req.notes()
         ));
     }
@@ -93,6 +110,49 @@ public class HealthController {
     public ApiResponse<Void> deleteMedical(@PathVariable Long id) {
         healthService.deleteMedicalRecord(id);
         return ApiResponse.ok();
+    }
+
+    @GetMapping("/medications")
+    public ApiResponse<List<HealthService.MedicationPlanView>> listMedications(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date
+    ) {
+        return ApiResponse.ok(healthService.listMedicationPlans(date));
+    }
+
+    @PostMapping("/medications")
+    public ApiResponse<MedicationPlan> createMedication(@Valid @RequestBody SaveMedicationRequest req) {
+        return ApiResponse.ok(healthService.createMedicationPlan(
+                req.medicalRecordId(), req.drugName(), req.dosage(), req.frequency(),
+                req.timingNote(), req.remindTimes(), req.startDate(), req.endDate(),
+                req.active(), req.notes()
+        ));
+    }
+
+    @PutMapping("/medications/{id}")
+    public ApiResponse<MedicationPlan> updateMedication(
+            @PathVariable Long id,
+            @Valid @RequestBody SaveMedicationRequest req
+    ) {
+        return ApiResponse.ok(healthService.updateMedicationPlan(
+                id, req.medicalRecordId(), req.drugName(), req.dosage(), req.frequency(),
+                req.timingNote(), req.remindTimes(), req.startDate(), req.endDate(),
+                req.active(), req.notes()
+        ));
+    }
+
+    @DeleteMapping("/medications/{id}")
+    public ApiResponse<Void> deleteMedication(@PathVariable Long id) {
+        healthService.deleteMedicationPlan(id);
+        return ApiResponse.ok();
+    }
+
+    @PostMapping("/medications/{id}/toggle-dose")
+    public ApiResponse<HealthService.DoseToggleResult> toggleDose(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "全天") String slot,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date
+    ) {
+        return ApiResponse.ok(healthService.toggleMedicationDose(id, slot, date));
     }
 
     @GetMapping("/workouts")

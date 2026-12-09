@@ -1,6 +1,7 @@
 <script setup>
 import { computed, h, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import {
+  NBadge,
   NButton,
   NDrawer,
   NDrawerContent,
@@ -23,6 +24,7 @@ import HealthView from './HealthView.vue'
 import FinanceView from './FinanceView.vue'
 import LifeView from './LifeView.vue'
 import ReviewView from './ReviewView.vue'
+import ReminderDrawer from './ReminderDrawer.vue'
 
 const props = defineProps({
   theme: { type: String, required: true },
@@ -38,6 +40,8 @@ const activeView = ref('hub')
 const workInitialTab = ref('milestones')
 const sidebarCollapsed = ref(false)
 const mobileNavOpen = ref(false)
+const showReminderDrawer = ref(false)
+const reminderDrawerRef = ref(null)
 const isMobile = ref(false)
 const loading = ref(true)
 const contentRef = ref(null)
@@ -77,6 +81,7 @@ const healthProfile = ref({
   emergencyContact: '',
 })
 const medicalRecords = ref([])
+const medications = ref([])
 const workouts = ref([])
 const habitMatrix = ref({ dates: [], habits: [] })
 const mediaItems = ref([])
@@ -88,6 +93,19 @@ const recentReviews = ref([])
 const trendPoints = ref([])
 const lifeAlmanac = ref(null)
 const reminders = ref([])
+const personalReminders = ref([])
+
+const reminderBadgeCount = computed(() => {
+  const pendingPersonal = personalReminders.value.filter((r) => r.status !== 'DONE').length
+  let pendingDoses = 0
+  for (const m of medications.value) {
+    if (!m.active) continue
+    const slots = m.slots || ['全天']
+    const taken = m.todayTakenSlots || []
+    pendingDoses += slots.filter((s) => !taken.includes(s)).length
+  }
+  return pendingPersonal + pendingDoses
+})
 
 // ==================== Pomodoro Timer ====================
 const timer = reactive({
@@ -239,6 +257,10 @@ const menuOptions = computed(() => [
 ])
 
 function switchView(view) {
+  if (view === 'reminders') {
+    showReminderDrawer.value = true
+    return
+  }
   if (view === 'pipeline') {
     workInitialTab.value = 'pipeline'
     activeView.value = 'work'
@@ -253,6 +275,13 @@ function switchView(view) {
   }
   mobileNavOpen.value = false
   contentRef.value?.scrollTo({ top: 0 })
+}
+
+function openReminderDrawer(openCreateModal = false) {
+  showReminderDrawer.value = true
+  if (openCreateModal) {
+    setTimeout(() => reminderDrawerRef.value?.openCreate(), 60)
+  }
 }
 
 function handleToggleTheme() {
@@ -284,6 +313,7 @@ async function loadAll() {
     const [
       summaryData,
       reminderData,
+      personalRemData,
       goalData,
       taskData,
       milestoneData,
@@ -293,6 +323,7 @@ async function loadAll() {
       jobData,
       healthProfileData,
       medicalData,
+      medData,
       workoutData,
       habitData,
       mediaData,
@@ -306,6 +337,7 @@ async function loadAll() {
     ] = await Promise.all([
       api.getSummary(),
       api.getReminders(),
+      api.listPersonalReminders(),
       api.getMainlineGoal(),
       api.listFocusTasks(),
       api.listMilestones(),
@@ -315,6 +347,7 @@ async function loadAll() {
       api.listJobs(),
       api.getHealthProfile(),
       api.listMedicalRecords(),
+      api.listMedications(),
       api.listWorkouts(),
       api.getHabitMatrix(7),
       api.listMediaItems(),
@@ -329,6 +362,7 @@ async function loadAll() {
 
     summary.value = summaryData
     reminders.value = reminderData
+    personalReminders.value = personalRemData
     goal.value = goalData
     tasks.value = taskData
     milestones.value = milestoneData
@@ -338,6 +372,7 @@ async function loadAll() {
     jobs.value = jobData
     healthProfile.value = healthProfileData
     medicalRecords.value = medicalData
+    medications.value = medData
     workouts.value = workoutData
     habitMatrix.value = habitData
     mediaItems.value = mediaData
@@ -718,20 +753,62 @@ async function handleUpdateHealthProfile(payload) {
   }
 }
 
-async function handleCreateMedical(payload) {
+async function handleCreateMedical({ inlineDrugs = [], createFollowUpReminder = false, ...payload }) {
   try {
-    await api.createMedicalRecord(payload)
-    medicalRecords.value = await api.listMedicalRecords()
-    message.success('已新增就医/体检记录')
+    const created = await api.createMedicalRecord(payload)
+    for (const drug of inlineDrugs) {
+      await api.createMedication({ ...drug, medicalRecordId: created.id })
+    }
+    if (createFollowUpReminder && payload.followUpDate) {
+      await api.createPersonalReminder({
+        title: `复查提醒：${payload.diseaseName || payload.diagnosis || payload.hospital}`,
+        content: [
+          `医院：${payload.hospital}${payload.department ? ' · ' + payload.department : ''}`,
+          payload.doctorName ? `医生：${payload.doctorName}` : '',
+          payload.notes ? `备注：${payload.notes}` : '',
+          '备忘：携带医保卡与上次化验单/处方。',
+        ]
+          .filter(Boolean)
+          .join('\n'),
+        category: 'MEDICAL',
+        remindDate: payload.followUpDate,
+        remindTime: '09:00',
+        repeatRule: 'NONE',
+        priority: 'HIGH',
+        pinned: true,
+        attachmentUrls: payload.attachmentUrls || '',
+      })
+    }
+    const [mRecs, meds, pRems] = await Promise.all([
+      api.listMedicalRecords(),
+      api.listMedications(),
+      api.listPersonalReminders(),
+    ])
+    medicalRecords.value = mRecs
+    medications.value = meds
+    personalReminders.value = pRems
+    await refreshSummary()
+    await refreshAlmanac()
+    message.success(
+      inlineDrugs.length > 0
+        ? `就医档案已保存，并生成 ${inlineDrugs.length} 条每日用药提醒`
+        : '已新增看病/体检记录'
+    )
   } catch (err) {
     message.error(err.message)
   }
 }
 
-async function handleUpdateMedical({ id, ...payload }) {
+async function handleUpdateMedical({ id, inlineDrugs = [], ...payload }) {
   try {
     await api.updateMedicalRecord(id, payload)
-    medicalRecords.value = await api.listMedicalRecords()
+    for (const drug of inlineDrugs) {
+      await api.createMedication({ ...drug, medicalRecordId: id })
+    }
+    const [mRecs, meds] = await Promise.all([api.listMedicalRecords(), api.listMedications()])
+    medicalRecords.value = mRecs
+    medications.value = meds
+    await refreshSummary()
     message.success('就医记录已更新')
   } catch (err) {
     message.error(err.message)
@@ -741,8 +818,51 @@ async function handleUpdateMedical({ id, ...payload }) {
 async function handleDeleteMedical(id) {
   try {
     await api.deleteMedicalRecord(id)
-    medicalRecords.value = await api.listMedicalRecords()
+    const [mRecs, meds] = await Promise.all([api.listMedicalRecords(), api.listMedications()])
+    medicalRecords.value = mRecs
+    medications.value = meds
+    await refreshSummary()
     message.success('已删除就医记录')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleCreateMedication(payload) {
+  try {
+    await api.createMedication(payload)
+    medications.value = await api.listMedications()
+    message.success('已添加用药与吃法提醒')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleUpdateMedication({ id, ...payload }) {
+  try {
+    await api.updateMedication(id, payload)
+    medications.value = await api.listMedications()
+    message.success('用药方案已更新')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleDeleteMedication(id) {
+  try {
+    await api.deleteMedication(id)
+    medications.value = await api.listMedications()
+    message.success('已删除用药方案')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleToggleDose({ planId, slot }) {
+  try {
+    const res = await api.toggleMedicationDose(planId, slot)
+    medications.value = await api.listMedications()
+    message.success(res.taken ? `已记录 ${slot} 服药完成` : `已取消 ${slot} 服药打卡`)
   } catch (err) {
     message.error(err.message)
   }
@@ -754,6 +874,7 @@ async function handleCreateWorkout(payload) {
     const [wData, pData] = await Promise.all([api.listWorkouts(), api.getHealthProfile()])
     workouts.value = wData
     healthProfile.value = pData
+    await refreshAlmanac()
     message.success('运动记录已保存')
   } catch (err) {
     message.error(err.message)
@@ -764,7 +885,73 @@ async function handleDeleteWorkout(id) {
   try {
     await api.deleteWorkout(id)
     workouts.value = await api.listWorkouts()
+    await refreshAlmanac()
     message.success('已删除运动记录')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+// ==================== Personal Reminder & Memo Handlers ====================
+async function handleCreateReminder(payload) {
+  try {
+    await api.createPersonalReminder(payload)
+    personalReminders.value = await api.listPersonalReminders()
+    await refreshSummary()
+    message.success('已保存提醒与备忘')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleUpdateReminder({ id, ...payload }) {
+  try {
+    await api.updatePersonalReminder(id, payload)
+    personalReminders.value = await api.listPersonalReminders()
+    await refreshSummary()
+    message.success('提醒与备忘已更新')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleCompleteReminder(id) {
+  try {
+    const res = await api.completePersonalReminder(id)
+    personalReminders.value = await api.listPersonalReminders()
+    await refreshSummary()
+    message.success(res.hint || '已更新提醒状态')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleSnoozeReminder({ id, days = 1 }) {
+  try {
+    await api.snoozePersonalReminder(id, days)
+    personalReminders.value = await api.listPersonalReminders()
+    await refreshSummary()
+    message.info(`已顺延 ${days} 天后再提醒`)
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleTogglePinReminder(id) {
+  try {
+    await api.togglePinReminder(id)
+    personalReminders.value = await api.listPersonalReminders()
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleDeleteReminder(id) {
+  try {
+    await api.deletePersonalReminder(id)
+    personalReminders.value = await api.listPersonalReminders()
+    await refreshSummary()
+    message.success('已删除提醒备忘')
   } catch (err) {
     message.error(err.message)
   }
@@ -1202,6 +1389,26 @@ onBeforeUnmount(() => {
               </template>
             </NButton>
 
+            <!-- 全局提醒与备忘抽屉入口（带待办/待服药角标） -->
+            <NBadge :value="reminderBadgeCount" :max="99" :show="reminderBadgeCount > 0">
+              <NButton
+                id="reminder-drawer-btn"
+                size="small"
+                secondary
+                title="提醒与备忘中心"
+                aria-label="打开提醒与备忘中心"
+                @click="openReminderDrawer(false)"
+              >
+                <template #icon>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                    <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                  </svg>
+                </template>
+                <span class="hide-sm">提醒备忘</span>
+              </NButton>
+            </NBadge>
+
             <NButton type="primary" size="small" @click="openCmdModal('thought')">
               + 速记想法
             </NButton>
@@ -1223,10 +1430,13 @@ onBeforeUnmount(() => {
               :habit-matrix="habitMatrix"
               :today-review="todayReview"
               :reminders="reminders"
+              :personal-reminders="personalReminders"
+              :medications="medications"
               :timer="timer"
               :loading="loading"
               @navigate="switchView"
               @open-goal-modal="openGoalModal"
+              @open-reminder-drawer="openReminderDrawer"
               @create-task="handleCreateTask"
               @toggle-task="handleToggleTask"
               @delete-task="handleDeleteTask"
@@ -1238,6 +1448,9 @@ onBeforeUnmount(() => {
               @convert-thought-note="handleConvertThoughtToNote"
               @update-thought-status="handleUpdateThoughtStatus"
               @toggle-habit="handleToggleHabit"
+              @toggle-dose="handleToggleDose"
+              @complete-reminder="handleCompleteReminder"
+              @snooze-reminder="handleSnoozeReminder"
               @quick-energy="handleQuickEnergy"
             />
 
@@ -1278,11 +1491,17 @@ onBeforeUnmount(() => {
               v-else-if="activeView === 'health'"
               :profile="healthProfile"
               :medical-records="medicalRecords"
+              :medications="medications"
               :workouts="workouts"
               @update-profile="handleUpdateHealthProfile"
               @create-medical="handleCreateMedical"
               @update-medical="handleUpdateMedical"
               @delete-medical="handleDeleteMedical"
+              @create-medication="handleCreateMedication"
+              @update-medication="handleUpdateMedication"
+              @delete-medication="handleDeleteMedication"
+              @toggle-dose="handleToggleDose"
+              @create-reminder="handleCreateReminder"
               @create-workout="handleCreateWorkout"
               @delete-workout="handleDeleteWorkout"
             />
@@ -1448,5 +1667,23 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </NModal>
+
+    <!-- 全局提醒与备忘中心抽屉 (V2.5) -->
+    <ReminderDrawer
+      ref="reminderDrawerRef"
+      v-model:show="showReminderDrawer"
+      :personal-reminders="personalReminders"
+      :cross-reminders="reminders"
+      :medications="medications"
+      @create-reminder="handleCreateReminder"
+      @update-reminder="handleUpdateReminder"
+      @complete-reminder="handleCompleteReminder"
+      @snooze-reminder="handleSnoozeReminder"
+      @toggle-pin-reminder="handleTogglePinReminder"
+      @delete-reminder="handleDeleteReminder"
+      @toggle-dose="handleToggleDose"
+      @navigate="switchView"
+    />
   </div>
 </template>
+

@@ -143,8 +143,11 @@ CREATE TABLE IF NOT EXISTS medical_records (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     visit_date DATE NOT NULL,
     record_type VARCHAR(24) NOT NULL DEFAULT 'OUTPATIENT',
+    disease_name VARCHAR(120),
     hospital VARCHAR(120) NOT NULL,
     department VARCHAR(80),
+    doctor_name VARCHAR(60),
+    cost_amount DOUBLE,
     symptoms VARCHAR(500),
     diagnosis VARCHAR(500),
     medications VARCHAR(800),
@@ -224,5 +227,48 @@ CREATE TABLE IF NOT EXISTS recurring_subscriptions (
     created_at TIMESTAMP NOT NULL,
     updated_at TIMESTAMP NOT NULL
 );
+
+-- V2.5: 结构化处方用药提醒、服药打卡与通用个人提醒备忘中心
+CREATE TABLE IF NOT EXISTS medication_plans (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    medical_record_id BIGINT,
+    drug_name VARCHAR(120) NOT NULL,
+    dosage VARCHAR(80),
+    frequency VARCHAR(60),
+    timing_note VARCHAR(300),
+    remind_times VARCHAR(120),
+    start_date DATE,
+    end_date DATE,
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    notes VARCHAR(500),
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS medication_logs (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    plan_id BIGINT NOT NULL,
+    log_date DATE NOT NULL,
+    time_slot VARCHAR(32) NOT NULL,
+    taken_at TIMESTAMP NOT NULL,
+    CONSTRAINT uk_med_log_slot UNIQUE (plan_id, log_date, time_slot)
+);
+
+CREATE TABLE IF NOT EXISTS personal_reminders (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(160) NOT NULL,
+    content VARCHAR(1500),
+    category VARCHAR(24) NOT NULL DEFAULT 'GENERAL',
+    remind_date DATE,
+    remind_time VARCHAR(5),
+    repeat_rule VARCHAR(16) NOT NULL DEFAULT 'NONE',
+    priority VARCHAR(16) NOT NULL DEFAULT 'NORMAL',
+    status VARCHAR(16) NOT NULL DEFAULT 'PENDING',
+    pinned BOOLEAN NOT NULL DEFAULT FALSE,
+    attachment_urls VARCHAR(2000),
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
 
 

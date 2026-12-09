@@ -5,7 +5,9 @@ import com.anchoros.finance.FinanceService;
 import com.anchoros.finance.RecurringSubscriptionMapper;
 import com.anchoros.health.HealthProfileMapper;
 import com.anchoros.health.HealthService;
+import com.anchoros.health.MedicalRecord;
 import com.anchoros.health.MedicalRecordMapper;
+import com.anchoros.health.MedicationPlanMapper;
 import com.anchoros.health.WorkoutLogMapper;
 import com.anchoros.inbox.InboxService;
 import com.anchoros.inbox.KnowledgeNoteMapper;
@@ -23,6 +25,8 @@ import com.anchoros.mainline.*;
 import com.anchoros.pipeline.JobApplicationMapper;
 import com.anchoros.pipeline.JobStage;
 import com.anchoros.pipeline.PipelineService;
+import com.anchoros.reminder.PersonalReminderMapper;
+import com.anchoros.reminder.ReminderService;
 import com.anchoros.review.DailyReviewMapper;
 import com.anchoros.review.ReviewService;
 import org.springframework.boot.CommandLineRunner;
@@ -50,11 +54,13 @@ public class DataInitializer implements CommandLineRunner {
     private final DailyReviewMapper reviewMapper;
     private final HealthProfileMapper healthProfileMapper;
     private final MedicalRecordMapper medicalMapper;
+    private final MedicationPlanMapper medPlanMapper;
     private final WorkoutLogMapper workoutMapper;
     private final MediaItemMapper mediaMapper;
     private final TravelTripMapper tripMapper;
     private final AssetSnapshotMapper snapshotMapper;
     private final RecurringSubscriptionMapper subscriptionMapper;
+    private final PersonalReminderMapper reminderMapper;
 
     private final MainlineService mainlineService;
     private final InboxService inboxService;
@@ -64,6 +70,7 @@ public class DataInitializer implements CommandLineRunner {
     private final HealthService healthService;
     private final LifeLeisureService leisureService;
     private final FinanceService financeService;
+    private final ReminderService reminderService;
 
     public DataInitializer(
             MainlineGoalMapper goalMapper,
@@ -77,11 +84,13 @@ public class DataInitializer implements CommandLineRunner {
             DailyReviewMapper reviewMapper,
             HealthProfileMapper healthProfileMapper,
             MedicalRecordMapper medicalMapper,
+            MedicationPlanMapper medPlanMapper,
             WorkoutLogMapper workoutMapper,
             MediaItemMapper mediaMapper,
             TravelTripMapper tripMapper,
             AssetSnapshotMapper snapshotMapper,
             RecurringSubscriptionMapper subscriptionMapper,
+            PersonalReminderMapper reminderMapper,
             MainlineService mainlineService,
             InboxService inboxService,
             PipelineService pipelineService,
@@ -89,7 +98,8 @@ public class DataInitializer implements CommandLineRunner {
             ReviewService reviewService,
             HealthService healthService,
             LifeLeisureService leisureService,
-            FinanceService financeService
+            FinanceService financeService,
+            ReminderService reminderService
     ) {
         this.goalMapper = goalMapper;
         this.taskMapper = taskMapper;
@@ -102,11 +112,13 @@ public class DataInitializer implements CommandLineRunner {
         this.reviewMapper = reviewMapper;
         this.healthProfileMapper = healthProfileMapper;
         this.medicalMapper = medicalMapper;
+        this.medPlanMapper = medPlanMapper;
         this.workoutMapper = workoutMapper;
         this.mediaMapper = mediaMapper;
         this.tripMapper = tripMapper;
         this.snapshotMapper = snapshotMapper;
         this.subscriptionMapper = subscriptionMapper;
+        this.reminderMapper = reminderMapper;
         this.mainlineService = mainlineService;
         this.inboxService = inboxService;
         this.pipelineService = pipelineService;
@@ -115,6 +127,7 @@ public class DataInitializer implements CommandLineRunner {
         this.healthService = healthService;
         this.leisureService = leisureService;
         this.financeService = financeService;
+        this.reminderService = reminderService;
     }
 
     @Override
@@ -302,15 +315,34 @@ public class DataInitializer implements CommandLineRunner {
             healthService.updateProfile("O 型", 168.0, 56.5, "青霉素不过敏，轻微花粉过敏", "无慢病史", "维生素 D3（每日 1 粒）", "家人紧急联系人");
         }
 
+        MedicalRecord recentOutpatient = null;
         if (medicalMapper.selectCount(null) == 0) {
+            recentOutpatient = healthService.createMedicalRecord(
+                    today.minusDays(2),
+                    "OUTPATIENT",
+                    "换季急性咽喉炎",
+                    "市第一人民医院",
+                    "耳鼻喉科",
+                    "李华 副主任医师",
+                    168.5,
+                    "咽部干痛、吞咽异物感、轻微咳嗽",
+                    "急性咽喉炎（轻度扁桃体充血）",
+                    "蓝芩口服液（每日3次，饭后半小时温水送服）+ 蒲地蓝消炎片（每日2次，每次3片），疗程 7 天",
+                    today.plusDays(5),
+                    "",
+                    "医生嘱咐近一周忌辛辣冰饮，多喝温水，若 5 天后仍痛需复查血常规。"
+            );
             healthService.createMedicalRecord(
                     today.minusDays(45),
                     "CHECKUP",
+                    "2026 年度全面体检",
                     "市第一人民医院 · 体检中心",
-                    "年度全面体检",
+                    "健康管理中心",
+                    "王静 主检医师",
+                    980.0,
                     "常规年度体检",
                     "血常规、肝肾功能、血糖均正常；轻度维生素 D 偏低、颈椎曲度略直",
-                    "补充维生素 D3，注意每小时起身活动颈肩",
+                    "每日补充维生素 D3（1 粒，随早餐服用），每小时起身活动颈肩",
                     today.plusMonths(10),
                     "",
                     "整体健康状况良好，来年复查维生素 D 指标。"
@@ -318,14 +350,59 @@ public class DataInitializer implements CommandLineRunner {
             healthService.createMedicalRecord(
                     today.minusDays(12),
                     "DENTAL",
+                    "年度洁牙与口腔检查",
                     "口腔专科医院",
                     "牙体牙髓科",
+                    "陈明 医师",
+                    260.0,
                     "常规年度洁牙与口腔检查",
                     "轻度牙结石，已完成超声波洁牙，无新增龋齿",
                     "含氟牙膏 + 每日牙线",
                     today.plusMonths(6),
                     "",
                     "医生建议每半年洗牙检查一次。"
+            );
+        }
+
+        if (medPlanMapper.selectCount(null) == 0) {
+            Long visitId = recentOutpatient != null ? recentOutpatient.getId() : null;
+            var p1 = healthService.createMedicationPlan(
+                    visitId,
+                    "蓝芩口服液",
+                    "2 支 (20ml)",
+                    "每日 3 次",
+                    "三餐后半小时温水送服，服药期间忌辛辣生冷",
+                    "08:30,13:00,20:00",
+                    today.minusDays(2),
+                    today.plusDays(5),
+                    true,
+                    "市第一人民医院耳鼻喉科李华医师开具"
+            );
+            healthService.toggleMedicationDose(p1.getId(), "08:30", today);
+
+            healthService.createMedicationPlan(
+                    visitId,
+                    "蒲地蓝消炎片",
+                    "3 片",
+                    "每日 2 次",
+                    "早晚餐后口服，不可空腹服用",
+                    "08:30,20:00",
+                    today.minusDays(2),
+                    today.plusDays(5),
+                    true,
+                    "搭配蓝芩口服液连续服用 7 天"
+            );
+            healthService.createMedicationPlan(
+                    null,
+                    "维生素 D3 软胶囊 (1000 IU)",
+                    "1 粒",
+                    "每日 1 次",
+                    "随早餐含油脂食物一起吞服，吸收更佳",
+                    "09:00",
+                    today.minusDays(30),
+                    null,
+                    true,
+                    "年度体检后日常营养补充"
             );
         }
 
@@ -379,7 +456,55 @@ public class DataInitializer implements CommandLineRunner {
             financeService.createSubscription("年度体检 / 运动健身卡", "健康投资", 1800.0, "YEARLY",
                     today.plusDays(28), true, "固定年度健康预算");
         }
+
+        if (reminderMapper.selectCount(null) == 0) {
+            reminderService.create(
+                    "带医保卡与病历本去耳鼻喉科复查咽喉",
+                    "1. 携带电子医保卡和上次处方单\n2. 问李华医生停药后是否需要巩固\n3. 顺便咨询换季鼻咽防护建议",
+                    "MEDICAL",
+                    today.plusDays(5),
+                    "09:30",
+                    "NONE",
+                    "HIGH",
+                    true,
+                    ""
+            );
+            reminderService.create(
+                    "每月 1 号 3 分钟月度资产盘点",
+                    "核对银行卡活期、理财投资余额与信用卡账单，更新安全垫与自由跑道。",
+                    "FINANCE",
+                    today.plusDays(23),
+                    "20:00",
+                    "MONTHLY",
+                    "NORMAL",
+                    false,
+                    ""
+            );
+            reminderService.create(
+                    "更换电动牙刷头 & 清理饮水机滤芯",
+                    "洗手台下方抽屉里还有 2 个备用刷头。",
+                    "LIFE",
+                    today.plusDays(2),
+                    "21:00",
+                    "MONTHLY",
+                    "NORMAL",
+                    false,
+                    ""
+            );
+            reminderService.create(
+                    "个人重要证件与紧急信息备忘",
+                    "护照有效期至 2032-08；驾照换证提前 90 天可在交管 12123 线上办理；社保卡密码提示见纸质备忘。",
+                    "GENERAL",
+                    null,
+                    null,
+                    "NONE",
+                    "NORMAL",
+                    true,
+                    ""
+            );
+        }
     }
 }
+
 
 

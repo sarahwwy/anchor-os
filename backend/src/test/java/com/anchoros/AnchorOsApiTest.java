@@ -476,10 +476,103 @@ class AnchorOsApiTest {
         // 5. 全量 JSON 备份导出
         mockMvc.perform(get("/api/export/backup"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.version").value("V2.4"))
+                .andExpect(jsonPath("$.version").value("V2.5"))
                 .andExpect(jsonPath("$.assetSnapshots").isArray())
-                .andExpect(jsonPath("$.recurringSubscriptions").isArray());
+                .andExpect(jsonPath("$.recurringSubscriptions").isArray())
+                .andExpect(jsonPath("$.medicationPlans").isArray())
+                .andExpect(jsonPath("$.personalReminders").isArray());
+    }
+
+    @Test
+    void v25_medicalDoctorMedicationPlansAndPersonalReminders() throws Exception {
+        // 1. 记录精细化就医档案（看什么病 / 医院 / 医生 / 费用）
+        MvcResult recRes = mockMvc.perform(post("/api/health/medical")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "visitDate": "2026-12-06",
+                                  "recordType": "OUTPATIENT",
+                                  "diseaseName": "急性咽喉炎",
+                                  "hospital": "市第一人民医院",
+                                  "department": "耳鼻喉科",
+                                  "doctorName": "李华 副主任医师",
+                                  "costAmount": 168.5,
+                                  "symptoms": "咽痛干痒、轻微低热",
+                                  "diagnosis": "急性咽喉炎（细菌感染可能）",
+                                  "medications": "蓝芩口服液 + 蒲地蓝消炎片",
+                                  "followUpDate": "%s"
+                                }
+                                """.formatted(java.time.LocalDate.now().plusDays(4))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.diseaseName").value("急性咽喉炎"))
+                .andExpect(jsonPath("$.data.doctorName").value("李华 副主任医师"))
+                .andReturn();
+        long medicalId = objectMapper.readTree(recRes.getResponse().getContentAsString())
+                .path("data").path("id").asLong();
+
+        // 2. 创建关联该次看病的结构化处方药与吃法提醒，并完成早间服药打卡
+        MvcResult planRes = mockMvc.perform(post("/api/health/medications")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "medicalRecordId": %d,
+                                  "drugName": "蓝芩口服液",
+                                  "dosage": "2 支 (20ml)",
+                                  "frequency": "每日 3 次",
+                                  "timingNote": "三餐后半小时温水送服，忌辛辣生冷",
+                                  "remindTimes": "08:30,13:00,20:00",
+                                  "active": true
+                                }
+                                """.formatted(medicalId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.drugName").value("蓝芩口服液"))
+                .andReturn();
+        long planId = objectMapper.readTree(planRes.getResponse().getContentAsString())
+                .path("data").path("id").asLong();
+
+        mockMvc.perform(post("/api/health/medications/" + planId + "/toggle-dose?slot=08:30"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.taken").value(true));
+
+        mockMvc.perform(get("/api/health/medications"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].linkedDisease").value("急性咽喉炎"))
+                .andExpect(jsonPath("$.data[0].todayTakenSlots[0]").value("08:30"));
+
+        // 3. 创建通用个人提醒与周期备忘，校验完成顺延 + 稍后延后 + 置顶
+        MvcResult remRes = mockMvc.perform(post("/api/reminders")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "更换电动牙刷头",
+                                  "content": "备忘：洗漱台抽屉里还有 2 个替换装",
+                                  "category": "LIFE",
+                                  "remindDate": "%s",
+                                  "remindTime": "20:00",
+                                  "repeatRule": "MONTHLY",
+                                  "priority": "NORMAL",
+                                  "pinned": true
+                                }
+                                """.formatted(java.time.LocalDate.now())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.pinned").value(true))
+                .andReturn();
+        long remId = objectMapper.readTree(remRes.getResponse().getContentAsString())
+                .path("data").path("id").asLong();
+
+        mockMvc.perform(post("/api/reminders/" + remId + "/complete"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.rolledToNext").value(true))
+                .andExpect(jsonPath("$.data.reminder.status").value("PENDING"));
+
+        mockMvc.perform(post("/api/reminders/" + remId + "/snooze?days=2"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/reminders"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].title").value("更换电动牙刷头"));
     }
 }
+
 
 

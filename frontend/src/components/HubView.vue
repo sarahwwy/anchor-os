@@ -10,6 +10,8 @@ const props = defineProps({
   habitMatrix: { type: Object, required: true },
   todayReview: { type: Object, default: null },
   reminders: { type: Array, default: () => [] },
+  personalReminders: { type: Array, default: () => [] },
+  medications: { type: Array, default: () => [] },
   timer: { type: Object, required: true },
   loading: { type: Boolean, default: false },
 })
@@ -17,6 +19,7 @@ const props = defineProps({
 const emit = defineEmits([
   'navigate',
   'open-goal-modal',
+  'open-reminder-drawer',
   'create-task',
   'toggle-task',
   'delete-task',
@@ -28,6 +31,9 @@ const emit = defineEmits([
   'convert-thought-note',
   'update-thought-status',
   'toggle-habit',
+  'toggle-dose',
+  'complete-reminder',
+  'snooze-reminder',
   'quick-energy',
 ])
 
@@ -52,6 +58,14 @@ const progressPercent = computed(() =>
 )
 
 const parkedThoughts = computed(() => props.thoughts.filter((t) => t.status === 'PARKED'))
+const activeMedications = computed(() => props.medications.filter((m) => m.active))
+const topPendingPersonalReminders = computed(() =>
+  props.personalReminders.filter((r) => r.status !== 'DONE').slice(0, 3)
+)
+const nonPersonalCrossReminders = computed(() =>
+  props.reminders.filter((r) => r.type !== 'PERSONAL').slice(0, 3)
+)
+
 const todayDate = computed(() => {
   const dates = props.habitMatrix?.dates || []
   return dates.length ? dates[dates.length - 1] : null
@@ -92,7 +106,7 @@ function catTagType(c) {
 }
 
 function reminderTagType(type) {
-  return { MEDICAL: 'error', COOLING: 'warning', TRAVEL: 'success', SUBSCRIPTION: 'info' }[type] || 'default'
+  return { MEDICAL: 'error', COOLING: 'warning', TRAVEL: 'success', SUBSCRIPTION: 'info', PERSONAL: 'info' }[type] || 'default'
 }
 
 function formatDaysLeft(days) {
@@ -189,37 +203,115 @@ function handleThoughtKeydown(e) {
       </div>
     </section>
 
-    <!-- 跨模块近期提醒微行（冷静期复议 / 健康复查 / 旅行出发 / 订阅续费） -->
-    <section
-      v-if="reminders.length > 0"
-      class="panel-soft"
-      style="padding: 10px 14px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap"
-      aria-label="近期跨模块提醒"
-    >
-      <span class="muted" style="font-size: 12px; font-weight: 500; flex-shrink: 0">近期提醒</span>
-      <button
-        v-for="(r, idx) in reminders.slice(0, 4)"
-        :key="`${r.type}-${idx}`"
-        type="button"
-        class="row-item"
-        style="
-          display: inline-flex;
-          align-items: center;
-          gap: 6px;
-          padding: 4px 10px;
-          border-radius: 999px;
-          border: 1px solid var(--line);
-          background: var(--bg-surface);
-          font-size: 12.5px;
-          cursor: pointer;
-        "
-        @click="emit('navigate', r.type === 'COOLING' ? 'mind' : r.domain)"
+    <!-- 主动提醒与今日用药备忘面板 -->
+    <NCard :bordered="true" content-style="padding: 16px 18px;" aria-label="今日提醒与用药备忘">
+      <div class="flex-between" style="margin-bottom: 12px; gap: 8px; flex-wrap: wrap">
+        <div class="flex-row" style="gap: 8px">
+          <strong style="font-size: 14.5px">今日提醒与用药备忘</strong>
+          <NTag v-if="activeMedications.length" size="tiny" type="error" :bordered="false" class="tnum">
+            在服药 {{ activeMedications.length }} 种
+          </NTag>
+          <NTag size="tiny" type="info" :bordered="false" class="tnum">
+            待办备忘 {{ personalReminders.filter((r) => r.status !== 'DONE').length }} 条
+          </NTag>
+        </div>
+        <div class="flex-row" style="gap: 8px">
+          <NButton size="tiny" secondary type="primary" @click="emit('open-reminder-drawer', true)">
+            + 记一条备忘
+          </NButton>
+          <NButton text size="tiny" type="primary" @click="emit('open-reminder-drawer', false)">
+            打开提醒中心 →
+          </NButton>
+        </div>
+      </div>
+
+      <!-- 今日用药快速打卡 -->
+      <div
+        v-if="activeMedications.length > 0"
+        style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line)"
       >
-        <NTag size="tiny" :type="reminderTagType(r.type)" :bordered="false">{{ r.tag }}</NTag>
-        <span>{{ r.title }}</span>
-        <span class="muted tnum" style="font-size: 11.5px">{{ formatDaysLeft(r.daysLeft) }}</span>
-      </button>
-    </section>
+        <div
+          v-for="m in activeMedications"
+          :key="m.id"
+          class="panel-soft flex-between"
+          style="padding: 8px 12px; gap: 10px; flex-wrap: wrap"
+        >
+          <div style="min-width: 220px; flex: 1">
+            <div class="flex-row" style="gap: 6px; flex-wrap: wrap">
+              <NTag size="tiny" type="error" :bordered="false">用药</NTag>
+              <strong style="font-size: 13.5px">{{ m.drugName }}</strong>
+              <span class="muted" style="font-size: 12px">{{ m.dosage }} · {{ m.frequency }}</span>
+            </div>
+            <div v-if="m.timingNote" class="secondary" style="font-size: 12px; margin-top: 2px">
+              {{ m.timingNote }}
+            </div>
+          </div>
+          <div class="flex-row" style="gap: 6px; flex-wrap: wrap">
+            <NButton
+              v-for="slot in m.slots || ['全天']"
+              :key="slot"
+              size="tiny"
+              :type="(m.todayTakenSlots || []).includes(slot) ? 'primary' : 'default'"
+              :secondary="!(m.todayTakenSlots || []).includes(slot)"
+              @click="emit('toggle-dose', { planId: m.id, slot })"
+            >
+              {{ (m.todayTakenSlots || []).includes(slot) ? `✓ ${slot} 已吃` : `${slot} 打卡` }}
+            </NButton>
+          </div>
+        </div>
+      </div>
+
+      <!-- 置顶/近期个人提醒（可一键完成/延后） + 跨模块提醒 -->
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <div
+          v-for="r in topPendingPersonalReminders"
+          :key="r.id"
+          class="row-item flex-between"
+          style="padding: 6px 10px; gap: 8px; flex-wrap: wrap"
+        >
+          <div class="flex-row" style="gap: 8px; min-width: 0; flex: 1">
+            <NTag size="tiny" :type="r.priority === 'HIGH' ? 'error' : 'info'" :bordered="false">
+              {{ r.pinned ? '置顶备忘' : '提醒' }}
+            </NTag>
+            <span style="font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">
+              {{ r.title }}
+            </span>
+            <span v-if="r.remindDate" class="muted tnum" style="font-size: 12px">
+              {{ r.remindDate }}{{ r.remindTime ? ` ${r.remindTime}` : '' }}
+            </span>
+          </div>
+          <div class="flex-row" style="gap: 4px; flex-shrink: 0">
+            <NButton size="tiny" type="primary" secondary @click="emit('complete-reminder', r.id)">✓ 完成</NButton>
+            <NButton v-if="r.remindDate" size="tiny" quaternary @click="emit('snooze-reminder', { id: r.id, days: 1 })">+1天</NButton>
+          </div>
+        </div>
+
+        <div v-if="nonPersonalCrossReminders.length > 0" class="flex-row" style="gap: 8px; flex-wrap: wrap; padding-top: 4px">
+          <button
+            v-for="(r, idx) in nonPersonalCrossReminders"
+            :key="`${r.type}-${idx}`"
+            type="button"
+            class="row-item"
+            style="
+              display: inline-flex;
+              align-items: center;
+              gap: 6px;
+              padding: 4px 10px;
+              border-radius: 999px;
+              border: 1px solid var(--line);
+              background: var(--bg-canvas);
+              font-size: 12px;
+              cursor: pointer;
+            "
+            @click="emit('navigate', r.type === 'COOLING' ? 'mind' : r.domain)"
+          >
+            <NTag size="tiny" :type="reminderTagType(r.type)" :bordered="false">{{ r.tag }}</NTag>
+            <span>{{ r.title }}</span>
+            <span class="muted tnum" style="font-size: 11.5px">{{ formatDaysLeft(r.daysLeft) }}</span>
+          </button>
+        </div>
+      </div>
+    </NCard>
 
     <!-- 非对称双栏主工作区 -->
     <div class="hub-grid">

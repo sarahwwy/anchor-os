@@ -7,7 +7,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.List;
+import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 public class HealthService {
@@ -15,16 +16,42 @@ public class HealthService {
     private final HealthProfileMapper profileMapper;
     private final MedicalRecordMapper medicalMapper;
     private final WorkoutLogMapper workoutMapper;
+    private final MedicationPlanMapper medPlanMapper;
+    private final MedicationLogMapper medLogMapper;
 
     public HealthService(
             HealthProfileMapper profileMapper,
             MedicalRecordMapper medicalMapper,
-            WorkoutLogMapper workoutMapper
+            WorkoutLogMapper workoutMapper,
+            MedicationPlanMapper medPlanMapper,
+            MedicationLogMapper medLogMapper
     ) {
         this.profileMapper = profileMapper;
         this.medicalMapper = medicalMapper;
         this.workoutMapper = workoutMapper;
+        this.medPlanMapper = medPlanMapper;
+        this.medLogMapper = medLogMapper;
     }
+
+    public record MedicationPlanView(
+            Long id,
+            Long medicalRecordId,
+            String drugName,
+            String dosage,
+            String frequency,
+            String timingNote,
+            String remindTimes,
+            LocalDate startDate,
+            LocalDate endDate,
+            boolean active,
+            String notes,
+            List<String> slots,
+            List<String> todayTakenSlots,
+            String linkedHospital,
+            String linkedDisease
+    ) {}
+
+    public record DoseToggleResult(Long planId, LocalDate date, String timeSlot, boolean taken) {}
 
     // ==================== 个人基础健康卡 ====================
 
@@ -85,8 +112,11 @@ public class HealthService {
     public MedicalRecord createMedicalRecord(
             LocalDate visitDate,
             String recordType,
+            String diseaseName,
             String hospital,
             String department,
+            String doctorName,
+            Double costAmount,
             String symptoms,
             String diagnosis,
             String medications,
@@ -98,8 +128,11 @@ public class HealthService {
         MedicalRecord r = new MedicalRecord();
         r.setVisitDate(visitDate != null ? visitDate : LocalDate.now());
         r.setRecordType(recordType != null && !recordType.isBlank() ? recordType.trim() : "OUTPATIENT");
+        r.setDiseaseName(diseaseName != null ? diseaseName.trim() : "");
         r.setHospital(hospital.trim());
         r.setDepartment(department != null ? department.trim() : "");
+        r.setDoctorName(doctorName != null ? doctorName.trim() : "");
+        r.setCostAmount(costAmount);
         r.setSymptoms(symptoms != null ? symptoms.trim() : "");
         r.setDiagnosis(diagnosis != null ? diagnosis.trim() : "");
         r.setMedications(medications != null ? medications.trim() : "");
@@ -117,8 +150,11 @@ public class HealthService {
             Long id,
             LocalDate visitDate,
             String recordType,
+            String diseaseName,
             String hospital,
             String department,
+            String doctorName,
+            Double costAmount,
             String symptoms,
             String diagnosis,
             String medications,
@@ -132,8 +168,11 @@ public class HealthService {
         }
         if (visitDate != null) r.setVisitDate(visitDate);
         if (recordType != null && !recordType.isBlank()) r.setRecordType(recordType.trim());
+        if (diseaseName != null) r.setDiseaseName(diseaseName.trim());
         if (hospital != null && !hospital.isBlank()) r.setHospital(hospital.trim());
         if (department != null) r.setDepartment(department.trim());
+        if (doctorName != null) r.setDoctorName(doctorName.trim());
+        r.setCostAmount(costAmount);
         if (symptoms != null) r.setSymptoms(symptoms.trim());
         if (diagnosis != null) r.setDiagnosis(diagnosis.trim());
         if (medications != null) r.setMedications(medications.trim());
@@ -150,6 +189,174 @@ public class HealthService {
         if (medicalMapper.deleteById(id) == 0) {
             throw new ResourceNotFoundException("未找到就医记录: " + id);
         }
+        // 解除用药方案的外键关联，但保留用户的服药历史
+        List<MedicationPlan> linked = medPlanMapper.selectList(
+                Wrappers.<MedicationPlan>lambdaQuery().eq(MedicationPlan::getMedicalRecordId, id)
+        );
+        for (MedicationPlan plan : linked) {
+            plan.setMedicalRecordId(null);
+            medPlanMapper.updateById(plan);
+        }
+    }
+
+    // ==================== 结构化处方用药与每日服药打卡 ====================
+
+    @Transactional(readOnly = true)
+    public List<MedicationPlanView> listMedicationPlans(LocalDate date) {
+        LocalDate target = date != null ? date : LocalDate.now();
+        List<MedicationPlan> plans = medPlanMapper.selectList(
+                Wrappers.<MedicationPlan>lambdaQuery()
+                        .orderByDesc(MedicationPlan::isActive)
+                        .orderByDesc(MedicationPlan::getId)
+        );
+        List<MedicationLog> logs = medLogMapper.selectList(
+                Wrappers.<MedicationLog>lambdaQuery().eq(MedicationLog::getLogDate, target)
+        );
+        Map<Long, List<String>> takenMap = logs.stream()
+                .collect(Collectors.groupingBy(
+                        MedicationLog::getPlanId,
+                        Collectors.mapping(MedicationLog::getTimeSlot, Collectors.toList())
+                ));
+        Map<Long, MedicalRecord> recMap = medicalMapper.selectList(null).stream()
+                .collect(Collectors.toMap(MedicalRecord::getId, m -> m, (a, b) -> a));
+
+        List<MedicationPlanView> result = new ArrayList<>();
+        for (MedicationPlan p : plans) {
+            List<String> slots = parseSlots(p.getRemindTimes());
+            List<String> taken = takenMap.getOrDefault(p.getId(), List.of());
+            MedicalRecord rec = p.getMedicalRecordId() != null ? recMap.get(p.getMedicalRecordId()) : null;
+            result.add(new MedicationPlanView(
+                    p.getId(),
+                    p.getMedicalRecordId(),
+                    p.getDrugName(),
+                    p.getDosage(),
+                    p.getFrequency(),
+                    p.getTimingNote(),
+                    p.getRemindTimes(),
+                    p.getStartDate(),
+                    p.getEndDate(),
+                    p.isActive(),
+                    p.getNotes(),
+                    slots,
+                    taken,
+                    rec != null ? rec.getHospital() : null,
+                    rec != null && rec.getDiseaseName() != null && !rec.getDiseaseName().isBlank()
+                            ? rec.getDiseaseName()
+                            : (rec != null ? rec.getDiagnosis() : null)
+            ));
+        }
+        return result;
+    }
+
+    @Transactional
+    public MedicationPlan createMedicationPlan(
+            Long medicalRecordId,
+            String drugName,
+            String dosage,
+            String frequency,
+            String timingNote,
+            String remindTimes,
+            LocalDate startDate,
+            LocalDate endDate,
+            Boolean active,
+            String notes
+    ) {
+        MedicationPlan p = new MedicationPlan();
+        p.setMedicalRecordId(medicalRecordId);
+        p.setDrugName(drugName.trim());
+        p.setDosage(dosage != null ? dosage.trim() : "");
+        p.setFrequency(frequency != null ? frequency.trim() : "");
+        p.setTimingNote(timingNote != null ? timingNote.trim() : "");
+        p.setRemindTimes(remindTimes != null ? remindTimes.trim() : "");
+        p.setStartDate(startDate != null ? startDate : LocalDate.now());
+        p.setEndDate(endDate);
+        p.setActive(active == null || active);
+        p.setNotes(notes != null ? notes.trim() : "");
+        Instant now = Instant.now();
+        p.setCreatedAt(now);
+        p.setUpdatedAt(now);
+        medPlanMapper.insert(p);
+        return p;
+    }
+
+    @Transactional
+    public MedicationPlan updateMedicationPlan(
+            Long id,
+            Long medicalRecordId,
+            String drugName,
+            String dosage,
+            String frequency,
+            String timingNote,
+            String remindTimes,
+            LocalDate startDate,
+            LocalDate endDate,
+            Boolean active,
+            String notes
+    ) {
+        MedicationPlan p = medPlanMapper.selectById(id);
+        if (p == null) {
+            throw new ResourceNotFoundException("未找到用药方案: " + id);
+        }
+        p.setMedicalRecordId(medicalRecordId);
+        if (drugName != null && !drugName.isBlank()) p.setDrugName(drugName.trim());
+        if (dosage != null) p.setDosage(dosage.trim());
+        if (frequency != null) p.setFrequency(frequency.trim());
+        if (timingNote != null) p.setTimingNote(timingNote.trim());
+        if (remindTimes != null) p.setRemindTimes(remindTimes.trim());
+        p.setStartDate(startDate);
+        p.setEndDate(endDate);
+        if (active != null) p.setActive(active);
+        if (notes != null) p.setNotes(notes.trim());
+        p.setUpdatedAt(Instant.now());
+        medPlanMapper.updateById(p);
+        return p;
+    }
+
+    @Transactional
+    public void deleteMedicationPlan(Long id) {
+        if (medPlanMapper.deleteById(id) == 0) {
+            throw new ResourceNotFoundException("未找到用药方案: " + id);
+        }
+        medLogMapper.delete(Wrappers.<MedicationLog>lambdaQuery().eq(MedicationLog::getPlanId, id));
+    }
+
+    @Transactional
+    public DoseToggleResult toggleMedicationDose(Long planId, String slot, LocalDate date) {
+        MedicationPlan p = medPlanMapper.selectById(planId);
+        if (p == null) {
+            throw new ResourceNotFoundException("未找到用药方案: " + planId);
+        }
+        LocalDate targetDate = date != null ? date : LocalDate.now();
+        String normSlot = (slot != null && !slot.isBlank()) ? slot.trim() : "全天";
+        MedicationLog existing = medLogMapper.selectOne(
+                Wrappers.<MedicationLog>lambdaQuery()
+                        .eq(MedicationLog::getPlanId, planId)
+                        .eq(MedicationLog::getLogDate, targetDate)
+                        .eq(MedicationLog::getTimeSlot, normSlot)
+        );
+        if (existing != null) {
+            medLogMapper.deleteById(existing.getId());
+            return new DoseToggleResult(planId, targetDate, normSlot, false);
+        }
+        MedicationLog log = new MedicationLog();
+        log.setPlanId(planId);
+        log.setLogDate(targetDate);
+        log.setTimeSlot(normSlot);
+        log.setTakenAt(Instant.now());
+        medLogMapper.insert(log);
+        return new DoseToggleResult(planId, targetDate, normSlot, true);
+    }
+
+    public static List<String> parseSlots(String remindTimes) {
+        if (remindTimes == null || remindTimes.isBlank()) {
+            return List.of("全天");
+        }
+        List<String> list = Arrays.stream(remindTimes.split("[,，\\s]+"))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .distinct()
+                .toList();
+        return list.isEmpty() ? List.of("全天") : list;
     }
 
     // ==================== 运动与体征记录 ====================

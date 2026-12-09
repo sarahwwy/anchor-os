@@ -402,7 +402,76 @@ export const api = {
   getBackupDownloadUrl() {
     return '/api/export/backup'
   },
+
+  // V2.5: 结构化用药方案与每日服药打卡
+  listMedications(date) {
+    const q = date ? `?date=${encodeURIComponent(date)}` : ''
+    return request(`/api/health/medications${q}`)
+  },
+  createMedication(data) {
+    return request('/api/health/medications', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+  updateMedication(id, data) {
+    return request(`/api/health/medications/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    })
+  },
+  deleteMedication(id) {
+    return request(`/api/health/medications/${id}`, {
+      method: 'DELETE',
+    })
+  },
+  toggleMedicationDose(id, slot, date) {
+    const params = new URLSearchParams()
+    if (slot) params.set('slot', slot)
+    if (date) params.set('date', date)
+    return request(`/api/health/medications/${id}/toggle-dose?${params.toString()}`, {
+      method: 'POST',
+    })
+  },
+
+  // V2.5: 通用个人提醒与备忘中心
+  listPersonalReminders() {
+    return request('/api/reminders')
+  },
+  createPersonalReminder(data) {
+    return request('/api/reminders', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+  updatePersonalReminder(id, data) {
+    return request(`/api/reminders/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    })
+  },
+  completePersonalReminder(id) {
+    return request(`/api/reminders/${id}/complete`, {
+      method: 'POST',
+    })
+  },
+  snoozePersonalReminder(id, days = 1) {
+    return request(`/api/reminders/${id}/snooze?days=${days}`, {
+      method: 'POST',
+    })
+  },
+  togglePinReminder(id) {
+    return request(`/api/reminders/${id}/pin`, {
+      method: 'PATCH',
+    })
+  },
+  deletePersonalReminder(id) {
+    return request(`/api/reminders/${id}`, {
+      method: 'DELETE',
+    })
+  },
 }
+
 
 
 

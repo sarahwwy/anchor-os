@@ -8,7 +8,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 
 /**
- * 看病就医与体检记录（支持处方用药、复查日期提醒与检查单附件）。
+ * 看病就医与体检记录（支持病症、医院、科室、主治医生、处方用药、复查提醒与检查单附件）。
  */
 @TableName("medical_records")
 public class MedicalRecord {
@@ -18,11 +18,14 @@ public class MedicalRecord {
 
     private LocalDate visitDate;
     private String recordType = "OUTPATIENT"; // OUTPATIENT | CHECKUP | DENTAL | OTHER
+    private String diseaseName; // 看什么病（如：急性咽喉炎、年度体检）
     private String hospital;
     private String department;
+    private String doctorName; // 主治医生
+    private Double costAmount; // 本次花费（元，可选）
     private String symptoms;
     private String diagnosis;
-    private String medications;
+    private String medications; // 处方与医嘱摘要
     private LocalDate followUpDate;
     private String attachmentUrls; // 逗号分隔的附件 URL
     private String notes;
@@ -53,6 +56,14 @@ public class MedicalRecord {
         this.recordType = recordType;
     }
 
+    public String getDiseaseName() {
+        return diseaseName;
+    }
+
+    public void setDiseaseName(String diseaseName) {
+        this.diseaseName = diseaseName;
+    }
+
     public String getHospital() {
         return hospital;
     }
@@ -67,6 +78,22 @@ public class MedicalRecord {
 
     public void setDepartment(String department) {
         this.department = department;
+    }
+
+    public String getDoctorName() {
+        return doctorName;
+    }
+
+    public void setDoctorName(String doctorName) {
+        this.doctorName = doctorName;
+    }
+
+    public Double getCostAmount() {
+        return costAmount;
+    }
+
+    public void setCostAmount(Double costAmount) {
+        this.costAmount = costAmount;
     }
 
     public String getSymptoms() {

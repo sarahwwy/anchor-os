@@ -4,15 +4,13 @@ import com.anchoros.finance.AssetSnapshot;
 import com.anchoros.finance.AssetSnapshotMapper;
 import com.anchoros.finance.RecurringSubscription;
 import com.anchoros.finance.RecurringSubscriptionMapper;
-import com.anchoros.health.HealthProfileMapper;
-import com.anchoros.health.MedicalRecord;
-import com.anchoros.health.MedicalRecordMapper;
-import com.anchoros.health.WorkoutLog;
-import com.anchoros.health.WorkoutLogMapper;
+import com.anchoros.health.*;
 import com.anchoros.inbox.*;
 import com.anchoros.life.*;
 import com.anchoros.mainline.*;
 import com.anchoros.pipeline.JobApplicationMapper;
+import com.anchoros.reminder.PersonalReminder;
+import com.anchoros.reminder.PersonalReminderMapper;
 import com.anchoros.review.DailyReview;
 import com.anchoros.review.DailyReviewMapper;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -31,7 +29,7 @@ import java.util.*;
 /**
  * 跨领域聚合控制器：
  * 1) 跨领域年度人生年鉴 GET /api/reviews/almanac
- * 2) 今日中枢跨模块近期提醒 GET /api/summary/reminders
+ * 2) 全局跨模块近期提醒 GET /api/summary/reminders（聚合个人备忘提醒 + 今日待服药 + 医疗复查 + 冷静期 + 旅行 + 订阅）
  * 3) 全量个人数据一键 JSON 备份 GET /api/export/backup
  */
 @RestController
@@ -47,6 +45,8 @@ public class AlmanacAndExportController {
     private final JobApplicationMapper jobMapper;
     private final HealthProfileMapper healthProfileMapper;
     private final MedicalRecordMapper medicalMapper;
+    private final MedicationPlanMapper medPlanMapper;
+    private final MedicationLogMapper medLogMapper;
     private final WorkoutLogMapper workoutMapper;
     private final HabitMapper habitMapper;
     private final HabitCheckinMapper checkinMapper;
@@ -54,6 +54,7 @@ public class AlmanacAndExportController {
     private final TravelTripMapper tripMapper;
     private final AssetSnapshotMapper snapshotMapper;
     private final RecurringSubscriptionMapper subscriptionMapper;
+    private final PersonalReminderMapper personalReminderMapper;
     private final DailyReviewMapper reviewMapper;
 
     public AlmanacAndExportController(
@@ -67,6 +68,8 @@ public class AlmanacAndExportController {
             JobApplicationMapper jobMapper,
             HealthProfileMapper healthProfileMapper,
             MedicalRecordMapper medicalMapper,
+            MedicationPlanMapper medPlanMapper,
+            MedicationLogMapper medLogMapper,
             WorkoutLogMapper workoutMapper,
             HabitMapper habitMapper,
             HabitCheckinMapper checkinMapper,
@@ -74,6 +77,7 @@ public class AlmanacAndExportController {
             TravelTripMapper tripMapper,
             AssetSnapshotMapper snapshotMapper,
             RecurringSubscriptionMapper subscriptionMapper,
+            PersonalReminderMapper personalReminderMapper,
             DailyReviewMapper reviewMapper
     ) {
         this.goalMapper = goalMapper;
@@ -86,6 +90,8 @@ public class AlmanacAndExportController {
         this.jobMapper = jobMapper;
         this.healthProfileMapper = healthProfileMapper;
         this.medicalMapper = medicalMapper;
+        this.medPlanMapper = medPlanMapper;
+        this.medLogMapper = medLogMapper;
         this.workoutMapper = workoutMapper;
         this.habitMapper = habitMapper;
         this.checkinMapper = checkinMapper;
@@ -93,6 +99,7 @@ public class AlmanacAndExportController {
         this.tripMapper = tripMapper;
         this.snapshotMapper = snapshotMapper;
         this.subscriptionMapper = subscriptionMapper;
+        this.personalReminderMapper = personalReminderMapper;
         this.reviewMapper = reviewMapper;
     }
 
@@ -235,6 +242,19 @@ public class AlmanacAndExportController {
         LocalDate horizon = today.plusDays(60);
         List<ReminderItem> list = new ArrayList<>();
 
+        // 0. 个人自定义待办提醒（未来 30 天内或已过期）
+        List<PersonalReminder> personal = personalReminderMapper.selectList(
+                new LambdaQueryWrapper<PersonalReminder>()
+                        .eq(PersonalReminder::getStatus, "PENDING")
+                        .isNotNull(PersonalReminder::getRemindDate)
+                        .le(PersonalReminder::getRemindDate, today.plusDays(30))
+        );
+        for (PersonalReminder pr : personal) {
+            long days = ChronoUnit.DAYS.between(today, pr.getRemindDate());
+            String timeSuffix = pr.getRemindTime() != null ? " " + pr.getRemindTime() : "";
+            list.add(new ReminderItem("PERSONAL", "reminders", pr.getTitle() + timeSuffix, pr.getRemindDate(), days, "个人提醒"));
+        }
+
         // 1. 医疗复查提醒
         List<MedicalRecord> medicals = medicalMapper.selectList(
                 new LambdaQueryWrapper<MedicalRecord>()
@@ -244,7 +264,10 @@ public class AlmanacAndExportController {
         );
         for (MedicalRecord m : medicals) {
             long days = ChronoUnit.DAYS.between(today, m.getFollowUpDate());
-            list.add(new ReminderItem("MEDICAL", "health", "复查提醒：" + m.getHospital() + (m.getDepartment() != null ? " · " + m.getDepartment() : ""), m.getFollowUpDate(), days, "健康复查"));
+            String subject = m.getDiseaseName() != null && !m.getDiseaseName().isBlank()
+                    ? m.getDiseaseName() + " · " + m.getHospital()
+                    : m.getHospital() + (m.getDepartment() != null && !m.getDepartment().isBlank() ? " · " + m.getDepartment() : "");
+            list.add(new ReminderItem("MEDICAL", "health", "复查提醒：" + subject, m.getFollowUpDate(), days, "健康复查"));
         }
 
         // 2. 想法冷静期到期决策
@@ -294,7 +317,7 @@ public class AlmanacAndExportController {
     public ResponseEntity<Map<String, Object>> exportBackup() {
         Map<String, Object> backup = new LinkedHashMap<>();
         backup.put("app", "AnchorOS Personal Life OS");
-        backup.put("version", "V2.4");
+        backup.put("version", "V2.5");
         backup.put("exportedAt", Instant.now().toString());
         backup.put("mainlineGoals", goalMapper.selectList(null));
         backup.put("focusTasks", taskMapper.selectList(null));
@@ -306,6 +329,8 @@ public class AlmanacAndExportController {
         backup.put("jobApplications", jobMapper.selectList(null));
         backup.put("healthProfiles", healthProfileMapper.selectList(null));
         backup.put("medicalRecords", medicalMapper.selectList(null));
+        backup.put("medicationPlans", medPlanMapper.selectList(null));
+        backup.put("medicationLogs", medLogMapper.selectList(null));
         backup.put("workoutLogs", workoutMapper.selectList(null));
         backup.put("habits", habitMapper.selectList(null));
         backup.put("habitCheckins", checkinMapper.selectList(null));
@@ -313,6 +338,7 @@ public class AlmanacAndExportController {
         backup.put("travelTrips", tripMapper.selectList(null));
         backup.put("assetSnapshots", snapshotMapper.selectList(null));
         backup.put("recurringSubscriptions", subscriptionMapper.selectList(null));
+        backup.put("personalReminders", personalReminderMapper.selectList(null));
         backup.put("dailyReviews", reviewMapper.selectList(null));
 
         String filename = "anchor-os-backup-" + LocalDate.now() + ".json";
