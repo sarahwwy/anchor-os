@@ -56,6 +56,7 @@ public class ButlerService {
     private final ImportantPersonMapper personMapper;
     private final ButlerAlertMapper alertMapper;
     private final LedgerBudgetAndReportService ledgerBudgetService;
+    private final MedicationPlanMapper medPlanMapper;
 
     public ButlerService(
             MainlineService mainlineService,
@@ -74,7 +75,8 @@ public class ButlerService {
             PersonalDocumentMapper documentMapper,
             ImportantPersonMapper personMapper,
             ButlerAlertMapper alertMapper,
-            LedgerBudgetAndReportService ledgerBudgetService
+            LedgerBudgetAndReportService ledgerBudgetService,
+            MedicationPlanMapper medPlanMapper
     ) {
         this.mainlineService = mainlineService;
         this.taskMapper = taskMapper;
@@ -93,6 +95,7 @@ public class ButlerService {
         this.personMapper = personMapper;
         this.alertMapper = alertMapper;
         this.ledgerBudgetService = ledgerBudgetService;
+        this.medPlanMapper = medPlanMapper;
     }
 
     public record DailyBriefing(
@@ -397,6 +400,50 @@ public class ButlerService {
                 Long cid = ((Number) cb.get("categoryId")).longValue();
                 String cname = String.valueOf(cb.get("categoryName"));
                 checkBudgetAlert(curBudgetMonth, cid, "「" + cname + "」预算", cb);
+            }
+        }
+
+        // 规则 13 & 14 (V3.7)：药品补药提醒与有效期临期/过期预警
+        List<MedicationPlan> medPlans = medPlanMapper.selectList(
+                new LambdaQueryWrapper<MedicationPlan>().eq(MedicationPlan::isActive, true));
+        for (MedicationPlan mp : medPlans) {
+            if (mp.getEndDate() != null && mp.getEndDate().isBefore(today)) {
+                continue;
+            }
+            if (mp.getExpiryDate() != null) {
+                if (mp.getExpiryDate().isBefore(today)) {
+                    upsertAlert("MED_EXPIRED_" + mp.getId() + "_" + mp.getExpiryDate(),
+                            "URGENT", "HEALTH",
+                            "药品已过期，请勿服用：" + mp.getDrugName(),
+                            "有效期至 " + mp.getExpiryDate() + "，请及时清理更换。",
+                            "health");
+                } else if (!mp.getExpiryDate().isAfter(today.plusDays(30))) {
+                    long days = ChronoUnit.DAYS.between(today, mp.getExpiryDate());
+                    upsertAlert("MED_EXPIRING_" + mp.getId() + "_" + mp.getExpiryDate(),
+                            "WARNING", "HEALTH",
+                            "药品即将过期：" + mp.getDrugName() + "（" + days + " 天后）",
+                            "有效期至 " + mp.getExpiryDate() + "。",
+                            "health");
+                }
+            }
+            if (mp.getStockQuantity() != null) {
+                BigDecimal qty = mp.getStockQuantity().max(BigDecimal.ZERO);
+                BigDecimal dose = (mp.getDosePerIntake() != null && mp.getDosePerIntake().compareTo(BigDecimal.ZERO) > 0)
+                        ? mp.getDosePerIntake() : BigDecimal.ONE;
+                int dailySlots = Math.max(1, HealthService.parseSlots(mp.getRemindTimes()).size());
+                BigDecimal dailyDose = dose.multiply(BigDecimal.valueOf(dailySlots));
+                int daysLeft = qty.compareTo(BigDecimal.ZERO) <= 0 ? 0
+                        : qty.divide(dailyDose, 0, java.math.RoundingMode.FLOOR).intValue();
+                int threshold = mp.getRefillThresholdDays() != null ? mp.getRefillThresholdDays() : 7;
+                if (daysLeft <= threshold && mp.getLastRefillAlertDate() == null) {
+                    upsertAlert("MED_REFILL_" + mp.getId() + "_" + today,
+                            daysLeft == 0 ? "URGENT" : "WARNING", "HEALTH",
+                            "药品库存不足：" + mp.getDrugName() + (daysLeft == 0 ? "（已用完）" : "（预计可用 " + daysLeft + " 天）"),
+                            "当前余量 " + qty + (mp.getStockUnit() != null ? mp.getStockUnit() : "") + "，请及时补货。",
+                            "health");
+                    mp.setLastRefillAlertDate(today);
+                    medPlanMapper.updateById(mp);
+                }
             }
         }
 

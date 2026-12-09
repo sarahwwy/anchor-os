@@ -74,7 +74,19 @@ public class HealthController {
             LocalDate startDate,
             LocalDate endDate,
             Boolean active,
-            @Size(max = 500) String notes
+            @Size(max = 500) String notes,
+            java.math.BigDecimal stockQuantity,
+            @Size(max = 12) String stockUnit,
+            java.math.BigDecimal dosePerIntake,
+            Integer refillThresholdDays,
+            LocalDate expiryDate
+    ) {}
+
+    public record StockAdjustRequest(
+            String changeType,
+            java.math.BigDecimal quantity,
+            LocalDate date,
+            @Size(max = 300) String note
     ) {}
 
     public record CreateWorkoutRequest(
@@ -186,7 +198,9 @@ public class HealthController {
         return ApiResponse.ok(healthService.createMedicationPlan(
                 req.medicalRecordId(), req.drugName(), req.dosage(), req.frequency(),
                 req.timingNote(), req.remindTimes(), req.startDate(), req.endDate(),
-                req.active(), req.notes()
+                req.active(), req.notes(),
+                req.stockQuantity(), req.stockUnit(), req.dosePerIntake(),
+                req.refillThresholdDays(), req.expiryDate()
         ));
     }
 
@@ -198,7 +212,9 @@ public class HealthController {
         return ApiResponse.ok(healthService.updateMedicationPlan(
                 id, req.medicalRecordId(), req.drugName(), req.dosage(), req.frequency(),
                 req.timingNote(), req.remindTimes(), req.startDate(), req.endDate(),
-                req.active(), req.notes()
+                req.active(), req.notes(),
+                req.stockQuantity(), req.stockUnit(), req.dosePerIntake(),
+                req.refillThresholdDays(), req.expiryDate()
         ));
     }
 
@@ -215,6 +231,20 @@ public class HealthController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date
     ) {
         return ApiResponse.ok(healthService.toggleMedicationDose(id, slot, date));
+    }
+
+    @PostMapping("/medications/{id}/stock")
+    public ApiResponse<HealthService.MedicationPlanView> adjustStock(
+            @PathVariable Long id,
+            @Valid @RequestBody StockAdjustRequest req
+    ) {
+        return ApiResponse.ok(healthService.adjustMedicationStock(
+                id, req.changeType(), req.quantity(), req.date(), req.note()));
+    }
+
+    @GetMapping("/medications/{id}/stock-logs")
+    public ApiResponse<List<MedicationStockLog>> listStockLogs(@PathVariable Long id) {
+        return ApiResponse.ok(healthService.listStockLogs(id));
     }
 
     // ==================== 运动与体征 ====================

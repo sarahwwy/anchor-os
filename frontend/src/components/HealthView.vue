@@ -17,6 +17,7 @@ import {
   useMessage,
 } from 'naive-ui'
 import { api } from '../api/client'
+import MedicationStockWidget from './MedicationStockWidget.vue'
 
 const props = defineProps({
   initialTab: { type: String, default: '' },
@@ -40,6 +41,7 @@ const emit = defineEmits([
   'update-medication',
   'delete-medication',
   'toggle-dose',
+  'refresh-medications',
   'create-reminder',
   'create-workout',
   'delete-workout',
@@ -516,6 +518,11 @@ const medForm = ref({
   endDate: '',
   active: true,
   notes: '',
+  stockQuantity: null,
+  stockUnit: '片',
+  dosePerIntake: 1,
+  refillThresholdDays: 7,
+  expiryDate: '',
 })
 
 const medicalRecordSelectOptions = computed(() => [
@@ -539,6 +546,11 @@ function openCreateMed(linkedRecordId = null) {
     endDate: '',
     active: true,
     notes: '',
+    stockQuantity: null,
+    stockUnit: '片',
+    dosePerIntake: 1,
+    refillThresholdDays: 7,
+    expiryDate: '',
   }
   showMedModal.value = true
 }
@@ -556,6 +568,11 @@ function openEditMed(m) {
     endDate: m.endDate || '',
     active: Boolean(m.active),
     notes: m.notes || '',
+    stockQuantity: m.stockQuantity ?? null,
+    stockUnit: m.stockUnit || '片',
+    dosePerIntake: m.dosePerIntake ?? 1,
+    refillThresholdDays: m.refillThresholdDays ?? 7,
+    expiryDate: m.expiryDate || '',
   }
   showMedModal.value = true
 }
@@ -573,6 +590,11 @@ function submitMed() {
     endDate: medForm.value.endDate || null,
     active: Boolean(medForm.value.active),
     notes: medForm.value.notes.trim(),
+    stockQuantity: medForm.value.stockQuantity ?? null,
+    stockUnit: medForm.value.stockUnit?.trim() || null,
+    dosePerIntake: medForm.value.dosePerIntake ?? 1,
+    refillThresholdDays: medForm.value.refillThresholdDays ?? 7,
+    expiryDate: medForm.value.expiryDate || null,
   }
   if (editingMedId.value) {
     emit('update-medication', { id: editingMedId.value, ...payload })
@@ -1279,6 +1301,8 @@ function submitWorkout() {
               </NButton>
             </div>
           </div>
+
+          <MedicationStockWidget :plan="m" @updated="emit('refresh-medications')" />
         </NCard>
       </div>
 
@@ -1692,6 +1716,29 @@ function submitWorkout() {
         <div>
           <label class="field-label">备注</label>
           <NInput v-model:value="medForm.notes" placeholder="存放位置、副作用观察或医生说明" />
+        </div>
+        <div class="grid-2">
+          <div>
+            <label class="field-label">当前库存（留空不管理）</label>
+            <NInputNumber v-model:value="medForm.stockQuantity" :min="0" :precision="2" placeholder="如 30" style="width: 100%" />
+          </div>
+          <div>
+            <label class="field-label">库存单位 / 每次用量</label>
+            <div style="display: flex; gap: 6px">
+              <NInput v-model:value="medForm.stockUnit" placeholder="片/粒/ml" />
+              <NInputNumber v-model:value="medForm.dosePerIntake" :min="0.1" :precision="2" placeholder="1" style="width: 110px" />
+            </div>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div>
+            <label class="field-label">补药提醒阈值（天）</label>
+            <NInputNumber v-model:value="medForm.refillThresholdDays" :min="1" style="width: 100%" />
+          </div>
+          <div>
+            <label class="field-label">药品有效期</label>
+            <input v-model="medForm.expiryDate" type="date" class="field" />
+          </div>
         </div>
 
         <div class="modal-actions">

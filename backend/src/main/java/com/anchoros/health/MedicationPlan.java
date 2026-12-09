@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 
@@ -26,6 +27,12 @@ public class MedicationPlan {
     private LocalDate endDate; // 可选疗程结束日期
     private boolean active = true;
     private String notes;
+    private BigDecimal stockQuantity;
+    private String stockUnit;
+    private BigDecimal dosePerIntake;
+    private Integer refillThresholdDays;
+    private LocalDate expiryDate;
+    private LocalDate lastRefillAlertDate;
     private Instant createdAt;
     private Instant updatedAt;
 
@@ -115,6 +122,54 @@ public class MedicationPlan {
 
     public void setNotes(String notes) {
         this.notes = notes;
+    }
+
+    public BigDecimal getStockQuantity() {
+        return stockQuantity;
+    }
+
+    public void setStockQuantity(BigDecimal stockQuantity) {
+        this.stockQuantity = stockQuantity;
+    }
+
+    public String getStockUnit() {
+        return stockUnit;
+    }
+
+    public void setStockUnit(String stockUnit) {
+        this.stockUnit = stockUnit;
+    }
+
+    public BigDecimal getDosePerIntake() {
+        return dosePerIntake;
+    }
+
+    public void setDosePerIntake(BigDecimal dosePerIntake) {
+        this.dosePerIntake = dosePerIntake;
+    }
+
+    public Integer getRefillThresholdDays() {
+        return refillThresholdDays;
+    }
+
+    public void setRefillThresholdDays(Integer refillThresholdDays) {
+        this.refillThresholdDays = refillThresholdDays;
+    }
+
+    public LocalDate getExpiryDate() {
+        return expiryDate;
+    }
+
+    public void setExpiryDate(LocalDate expiryDate) {
+        this.expiryDate = expiryDate;
+    }
+
+    public LocalDate getLastRefillAlertDate() {
+        return lastRefillAlertDate;
+    }
+
+    public void setLastRefillAlertDate(LocalDate lastRefillAlertDate) {
+        this.lastRefillAlertDate = lastRefillAlertDate;
     }
 
     public Instant getCreatedAt() {

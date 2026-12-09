@@ -5,6 +5,8 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
@@ -22,6 +24,7 @@ public class HealthService {
     private final WorkoutLogMapper workoutMapper;
     private final MedicationPlanMapper medPlanMapper;
     private final MedicationLogMapper medLogMapper;
+    private final MedicationStockLogMapper medStockLogMapper;
 
     public HealthService(
             HealthProfileMapper profileMapper,
@@ -29,7 +32,8 @@ public class HealthService {
             MedicalRecordMapper medicalMapper,
             WorkoutLogMapper workoutMapper,
             MedicationPlanMapper medPlanMapper,
-            MedicationLogMapper medLogMapper
+            MedicationLogMapper medLogMapper,
+            MedicationStockLogMapper medStockLogMapper
     ) {
         this.profileMapper = profileMapper;
         this.caseMapper = caseMapper;
@@ -37,6 +41,7 @@ public class HealthService {
         this.workoutMapper = workoutMapper;
         this.medPlanMapper = medPlanMapper;
         this.medLogMapper = medLogMapper;
+        this.medStockLogMapper = medStockLogMapper;
     }
 
     public record MedicalCaseDetail(
@@ -71,7 +76,16 @@ public class HealthService {
             List<String> slots,
             List<String> todayTakenSlots,
             String linkedHospital,
-            String linkedDisease
+            String linkedDisease,
+            BigDecimal stockQuantity,
+            String stockUnit,
+            BigDecimal dosePerIntake,
+            Integer refillThresholdDays,
+            LocalDate expiryDate,
+            Integer daysLeft,
+            LocalDate runOutDate,
+            String stockStatus,
+            String expiryStatus
     ) {}
 
     public record DoseToggleResult(Long planId, LocalDate date, String timeSlot, boolean taken) {}
@@ -433,30 +447,78 @@ public class HealthService {
 
         List<MedicationPlanView> result = new ArrayList<>();
         for (MedicationPlan p : plans) {
-            List<String> slots = parseSlots(p.getRemindTimes());
-            List<String> taken = takenMap.getOrDefault(p.getId(), List.of());
-            MedicalRecord rec = p.getMedicalRecordId() != null ? recMap.get(p.getMedicalRecordId()) : null;
-            result.add(new MedicationPlanView(
-                    p.getId(),
-                    p.getMedicalRecordId(),
-                    p.getDrugName(),
-                    p.getDosage(),
-                    p.getFrequency(),
-                    p.getTimingNote(),
-                    p.getRemindTimes(),
-                    p.getStartDate(),
-                    p.getEndDate(),
-                    p.isActive(),
-                    p.getNotes(),
-                    slots,
-                    taken,
-                    rec != null ? rec.getHospital() : null,
-                    rec != null && rec.getDiseaseName() != null && !rec.getDiseaseName().isBlank()
-                            ? rec.getDiseaseName()
-                            : (rec != null ? rec.getDiagnosis() : null)
-            ));
+            result.add(toPlanView(p, takenMap.getOrDefault(p.getId(), List.of()), recMap));
         }
         return result;
+    }
+
+    private MedicationPlanView toPlanView(MedicationPlan p, List<String> taken, Map<Long, MedicalRecord> recMap) {
+        List<String> slots = parseSlots(p.getRemindTimes());
+        MedicalRecord rec = p.getMedicalRecordId() != null ? recMap.get(p.getMedicalRecordId()) : null;
+
+        BigDecimal dosePerIntake = (p.getDosePerIntake() != null && p.getDosePerIntake().compareTo(BigDecimal.ZERO) > 0)
+                ? p.getDosePerIntake()
+                : BigDecimal.ONE;
+        int threshold = p.getRefillThresholdDays() != null ? p.getRefillThresholdDays() : 7;
+
+        Integer daysLeft = null;
+        LocalDate runOutDate = null;
+        String stockStatus = "UNMANAGED";
+        if (p.getStockQuantity() != null) {
+            BigDecimal qty = p.getStockQuantity().max(BigDecimal.ZERO);
+            if (qty.compareTo(BigDecimal.ZERO) <= 0) {
+                daysLeft = 0;
+                runOutDate = LocalDate.now();
+                stockStatus = "EMPTY";
+            } else {
+                int dailySlots = Math.max(1, slots.size());
+                BigDecimal dailyDose = dosePerIntake.multiply(BigDecimal.valueOf(dailySlots));
+                daysLeft = qty.divide(dailyDose, 0, RoundingMode.FLOOR).intValue();
+                runOutDate = LocalDate.now().plusDays(daysLeft);
+                stockStatus = daysLeft <= threshold ? "LOW" : "OK";
+            }
+        }
+
+        String expiryStatus = "NONE";
+        if (p.getExpiryDate() != null) {
+            LocalDate today = LocalDate.now();
+            if (p.getExpiryDate().isBefore(today)) {
+                expiryStatus = "EXPIRED";
+            } else if (!p.getExpiryDate().isAfter(today.plusDays(30))) {
+                expiryStatus = "EXPIRING";
+            } else {
+                expiryStatus = "OK";
+            }
+        }
+
+        return new MedicationPlanView(
+                p.getId(),
+                p.getMedicalRecordId(),
+                p.getDrugName(),
+                p.getDosage(),
+                p.getFrequency(),
+                p.getTimingNote(),
+                p.getRemindTimes(),
+                p.getStartDate(),
+                p.getEndDate(),
+                p.isActive(),
+                p.getNotes(),
+                slots,
+                taken,
+                rec != null ? rec.getHospital() : null,
+                rec != null && rec.getDiseaseName() != null && !rec.getDiseaseName().isBlank()
+                        ? rec.getDiseaseName()
+                        : (rec != null ? rec.getDiagnosis() : null),
+                p.getStockQuantity(),
+                p.getStockUnit(),
+                dosePerIntake,
+                threshold,
+                p.getExpiryDate(),
+                daysLeft,
+                runOutDate,
+                stockStatus,
+                expiryStatus
+        );
     }
 
     @Transactional
@@ -472,6 +534,28 @@ public class HealthService {
             Boolean active,
             String notes
     ) {
+        return createMedicationPlan(medicalRecordId, drugName, dosage, frequency, timingNote,
+                remindTimes, startDate, endDate, active, notes, null, null, null, null, null);
+    }
+
+    @Transactional
+    public MedicationPlan createMedicationPlan(
+            Long medicalRecordId,
+            String drugName,
+            String dosage,
+            String frequency,
+            String timingNote,
+            String remindTimes,
+            LocalDate startDate,
+            LocalDate endDate,
+            Boolean active,
+            String notes,
+            BigDecimal stockQuantity,
+            String stockUnit,
+            BigDecimal dosePerIntake,
+            Integer refillThresholdDays,
+            LocalDate expiryDate
+    ) {
         MedicationPlan p = new MedicationPlan();
         p.setMedicalRecordId(medicalRecordId);
         p.setDrugName(drugName.trim());
@@ -483,6 +567,13 @@ public class HealthService {
         p.setEndDate(endDate);
         p.setActive(active == null || active);
         p.setNotes(notes != null ? notes.trim() : "");
+        p.setStockQuantity(stockQuantity != null ? stockQuantity.max(BigDecimal.ZERO) : null);
+        p.setStockUnit(stockUnit != null && !stockUnit.isBlank() ? stockUnit.trim() : null);
+        p.setDosePerIntake(dosePerIntake != null && dosePerIntake.compareTo(BigDecimal.ZERO) > 0
+                ? dosePerIntake : BigDecimal.ONE);
+        p.setRefillThresholdDays(refillThresholdDays != null && refillThresholdDays >= 0
+                ? refillThresholdDays : 7);
+        p.setExpiryDate(expiryDate);
         Instant now = Instant.now();
         p.setCreatedAt(now);
         p.setUpdatedAt(now);
@@ -504,6 +595,29 @@ public class HealthService {
             Boolean active,
             String notes
     ) {
+        return updateMedicationPlan(id, medicalRecordId, drugName, dosage, frequency, timingNote,
+                remindTimes, startDate, endDate, active, notes, null, null, null, null, null);
+    }
+
+    @Transactional
+    public MedicationPlan updateMedicationPlan(
+            Long id,
+            Long medicalRecordId,
+            String drugName,
+            String dosage,
+            String frequency,
+            String timingNote,
+            String remindTimes,
+            LocalDate startDate,
+            LocalDate endDate,
+            Boolean active,
+            String notes,
+            BigDecimal stockQuantity,
+            String stockUnit,
+            BigDecimal dosePerIntake,
+            Integer refillThresholdDays,
+            LocalDate expiryDate
+    ) {
         MedicationPlan p = medPlanMapper.selectById(id);
         if (p == null) {
             throw new ResourceNotFoundException("未找到用药方案: " + id);
@@ -518,6 +632,19 @@ public class HealthService {
         p.setEndDate(endDate);
         if (active != null) p.setActive(active);
         if (notes != null) p.setNotes(notes.trim());
+        if (stockQuantity != null) {
+            p.setStockQuantity(stockQuantity.max(BigDecimal.ZERO));
+        }
+        if (stockUnit != null) {
+            p.setStockUnit(stockUnit.isBlank() ? null : stockUnit.trim());
+        }
+        if (dosePerIntake != null && dosePerIntake.compareTo(BigDecimal.ZERO) > 0) {
+            p.setDosePerIntake(dosePerIntake);
+        }
+        if (refillThresholdDays != null && refillThresholdDays >= 0) {
+            p.setRefillThresholdDays(refillThresholdDays);
+        }
+        p.setExpiryDate(expiryDate);
         p.setUpdatedAt(Instant.now());
         medPlanMapper.updateById(p);
         return p;
@@ -529,6 +656,7 @@ public class HealthService {
             throw new ResourceNotFoundException("未找到用药方案: " + id);
         }
         medLogMapper.delete(Wrappers.<MedicationLog>lambdaQuery().eq(MedicationLog::getPlanId, id));
+        medStockLogMapper.delete(Wrappers.<MedicationStockLog>lambdaQuery().eq(MedicationStockLog::getPlanId, id));
     }
 
     @Transactional
@@ -547,6 +675,17 @@ public class HealthService {
         );
         if (existing != null) {
             medLogMapper.deleteById(existing.getId());
+            MedicationStockLog stockLog = medStockLogMapper.selectOne(
+                    Wrappers.<MedicationStockLog>lambdaQuery()
+                            .eq(MedicationStockLog::getMedicationLogId, existing.getId()));
+            if (stockLog != null) {
+                if (p.getStockQuantity() != null) {
+                    p.setStockQuantity(p.getStockQuantity().add(stockLog.getQuantity().abs()));
+                    p.setUpdatedAt(Instant.now());
+                    medPlanMapper.updateById(p);
+                }
+                medStockLogMapper.deleteById(stockLog.getId());
+            }
             return new DoseToggleResult(planId, targetDate, normSlot, false);
         }
         MedicationLog log = new MedicationLog();
@@ -555,7 +694,100 @@ public class HealthService {
         log.setTimeSlot(normSlot);
         log.setTakenAt(Instant.now());
         medLogMapper.insert(log);
+
+        if (p.getStockQuantity() != null) {
+            BigDecimal dose = (p.getDosePerIntake() != null && p.getDosePerIntake().compareTo(BigDecimal.ZERO) > 0)
+                    ? p.getDosePerIntake()
+                    : BigDecimal.ONE;
+            BigDecimal current = p.getStockQuantity().max(BigDecimal.ZERO);
+            BigDecimal consumed = current.min(dose);
+            p.setStockQuantity(current.subtract(consumed).max(BigDecimal.ZERO));
+            p.setUpdatedAt(Instant.now());
+            medPlanMapper.updateById(p);
+
+            if (consumed.compareTo(BigDecimal.ZERO) > 0) {
+                MedicationStockLog sl = new MedicationStockLog();
+                sl.setPlanId(planId);
+                sl.setChangeType("CONSUME");
+                sl.setQuantity(consumed.negate());
+                sl.setLogDate(targetDate);
+                sl.setNote("服药打卡 (" + normSlot + ")");
+                sl.setMedicationLogId(log.getId());
+                sl.setCreatedAt(Instant.now());
+                medStockLogMapper.insert(sl);
+            }
+        }
         return new DoseToggleResult(planId, targetDate, normSlot, true);
+    }
+
+    @Transactional
+    public MedicationPlanView adjustMedicationStock(
+            Long planId,
+            String changeType,
+            BigDecimal quantity,
+            LocalDate date,
+            String note
+    ) {
+        MedicationPlan p = medPlanMapper.selectById(planId);
+        if (p == null) {
+            throw new ResourceNotFoundException("未找到用药方案: " + planId);
+        }
+        if (quantity == null) {
+            throw new IllegalArgumentException("数量不能为空");
+        }
+        String type = changeType == null ? "PURCHASE" : changeType.trim().toUpperCase(Locale.ROOT);
+        BigDecimal current = p.getStockQuantity() == null ? BigDecimal.ZERO : p.getStockQuantity().max(BigDecimal.ZERO);
+        BigDecimal newStock;
+        BigDecimal logQty;
+
+        if ("PURCHASE".equals(type)) {
+            if (quantity.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new IllegalArgumentException("补货数量必须大于 0");
+            }
+            newStock = current.add(quantity);
+            logQty = quantity;
+        } else if ("ADJUST".equals(type)) {
+            if (quantity.compareTo(BigDecimal.ZERO) < 0) {
+                throw new IllegalArgumentException("盘点库存不能为负数");
+            }
+            newStock = quantity;
+            logQty = quantity.subtract(current);
+        } else {
+            throw new IllegalArgumentException("不支持的库存变动类型: " + changeType);
+        }
+
+        p.setStockQuantity(newStock);
+        p.setLastRefillAlertDate(null);
+        p.setUpdatedAt(Instant.now());
+        medPlanMapper.updateById(p);
+
+        MedicationStockLog sl = new MedicationStockLog();
+        sl.setPlanId(planId);
+        sl.setChangeType(type);
+        sl.setQuantity(logQty);
+        sl.setLogDate(date != null ? date : LocalDate.now());
+        sl.setNote(note != null ? note.trim() : ("PURCHASE".equals(type) ? "补货入库" : "盘点校正"));
+        sl.setCreatedAt(Instant.now());
+        medStockLogMapper.insert(sl);
+
+        Map<Long, MedicalRecord> recMap = new HashMap<>();
+        if (p.getMedicalRecordId() != null) {
+            MedicalRecord rec = medicalMapper.selectById(p.getMedicalRecordId());
+            if (rec != null) recMap.put(rec.getId(), rec);
+        }
+        return toPlanView(p, List.of(), recMap);
+    }
+
+    @Transactional(readOnly = true)
+    public List<MedicationStockLog> listStockLogs(Long planId) {
+        if (medPlanMapper.selectById(planId) == null) {
+            throw new ResourceNotFoundException("未找到用药方案: " + planId);
+        }
+        return medStockLogMapper.selectList(
+                Wrappers.<MedicationStockLog>lambdaQuery()
+                        .eq(MedicationStockLog::getPlanId, planId)
+                        .orderByDesc(MedicationStockLog::getLogDate)
+                        .orderByDesc(MedicationStockLog::getId));
     }
 
     public static List<String> parseSlots(String remindTimes) {

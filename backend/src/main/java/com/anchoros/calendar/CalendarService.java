@@ -94,8 +94,33 @@ public class CalendarService {
         return out;
     }
 
-    /** 扩展点：后续模块（如药品库存 MED_RUNOUT）在此追加事件。 */
+    /** 扩展点：药品库存预计耗尽日 MED_RUNOUT。 */
     protected void extraSources(LocalDate from, LocalDate to, Set<String> types, List<CalendarEvent> out) {
+        if (!types.contains(MED_RUNOUT)) return;
+        LocalDate today = LocalDate.now();
+        jdbc.query("SELECT id, drug_name, remind_times, stock_quantity, dose_per_intake, end_date"
+                        + " FROM medication_plans WHERE active = TRUE AND stock_quantity IS NOT NULL",
+                rs -> {
+                    long id = rs.getLong("id");
+                    String drugName = rs.getString("drug_name");
+                    Date endD = rs.getDate("end_date");
+                    if (endD != null && endD.toLocalDate().isBefore(today)) return;
+                    java.math.BigDecimal qty = rs.getBigDecimal("stock_quantity");
+                    java.math.BigDecimal dose = rs.getBigDecimal("dose_per_intake");
+                    if (qty == null) return;
+                    if (dose == null || dose.compareTo(java.math.BigDecimal.ZERO) <= 0) dose = java.math.BigDecimal.ONE;
+                    String times = rs.getString("remind_times");
+                    int slots = com.anchoros.health.HealthService.parseSlots(times).size();
+                    java.math.BigDecimal daily = dose.multiply(java.math.BigDecimal.valueOf(Math.max(1, slots)));
+                    int daysLeft = qty.compareTo(java.math.BigDecimal.ZERO) <= 0 ? 0
+                            : qty.divide(daily, 0, java.math.RoundingMode.FLOOR).intValue();
+                    LocalDate runOut = today.plusDays(daysLeft);
+                    if (!runOut.isBefore(from) && !runOut.isAfter(to)) {
+                        out.add(new CalendarEvent(MED_RUNOUT, id, "药将用完：" + drugName,
+                                runOut, null, null, true, daysLeft == 0 ? "EMPTY" : "LOW",
+                                "health/medications/" + id));
+                    }
+                });
     }
 
     // ==================== 各来源 ====================

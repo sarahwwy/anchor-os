@@ -1753,6 +1753,7 @@ onBeforeUnmount(() => {
               @update-medication="handleUpdateMedication"
               @delete-medication="handleDeleteMedication"
               @toggle-dose="handleToggleDose"
+              @refresh-medications="async () => { medications = await api.listMedications() }"
               @create-reminder="handleCreateReminder"
               @create-workout="handleCreateWorkout"
               @delete-workout="handleDeleteWorkout"

@@ -434,6 +434,27 @@ CREATE TABLE IF NOT EXISTS ledger_budgets (
     CONSTRAINT uk_ledger_budget UNIQUE (budget_month, category_id)
 );
 
+-- V3.7: 药品库存与补药提醒
+ALTER TABLE medication_plans ADD COLUMN IF NOT EXISTS stock_quantity DECIMAL(10,2) NULL;
+ALTER TABLE medication_plans ADD COLUMN IF NOT EXISTS stock_unit VARCHAR(12);
+ALTER TABLE medication_plans ADD COLUMN IF NOT EXISTS dose_per_intake DECIMAL(10,2) NOT NULL DEFAULT 1.00;
+ALTER TABLE medication_plans ADD COLUMN IF NOT EXISTS refill_threshold_days INT NOT NULL DEFAULT 7;
+ALTER TABLE medication_plans ADD COLUMN IF NOT EXISTS expiry_date DATE NULL;
+ALTER TABLE medication_plans ADD COLUMN IF NOT EXISTS last_refill_alert_date DATE NULL;
+
+CREATE TABLE IF NOT EXISTS medication_stock_logs (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    plan_id BIGINT NOT NULL,
+    change_type VARCHAR(16) NOT NULL,
+    quantity DECIMAL(10,2) NOT NULL,
+    log_date DATE NOT NULL,
+    note VARCHAR(300),
+    medication_log_id BIGINT NULL,
+    created_at TIMESTAMP NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_med_stock_plan ON medication_stock_logs (plan_id);
+
+
 
 
 
