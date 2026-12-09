@@ -12,13 +12,14 @@ const themeOverrides = computed(() => {
   const isDark = theme.value === 'dark'
   const isWarm = accent.value === 'warm'
 
+  // 清朗模式采用清爽翠绿 + 晴蓝体系；暖煦模式采用柔和暖橙
   const brand = isDark
     ? isWarm
       ? { primary: '#EA8546', hover: '#F2985E', pressed: '#D47337' }
-      : { primary: '#4C84FF', hover: '#6495FF', pressed: '#3B72EB' }
+      : { primary: '#18C082', hover: '#2ED194', pressed: '#12A36D' }
     : isWarm
-      ? { primary: '#C85A19', hover: '#B04C12', pressed: '#943F0E' }
-      : { primary: '#245BDB', hover: '#1B4AC0', pressed: '#163D9E' }
+      ? { primary: '#D46522', hover: '#BC5619', pressed: '#A34913' }
+      : { primary: '#0EA96E', hover: '#0B935F', pressed: '#097E51' }
 
   return {
     common: {
@@ -26,32 +27,41 @@ const themeOverrides = computed(() => {
       primaryColorHover: brand.hover,
       primaryColorPressed: brand.pressed,
       primaryColorSuppl: brand.hover,
-      infoColor: brand.primary,
-      infoColorHover: brand.hover,
-      infoColorPressed: brand.pressed,
-      infoColorSuppl: brand.hover,
-      borderRadius: '8px',
+      infoColor: isDark ? '#4C9AFF' : '#2B7FF7',
+      infoColorHover: isDark ? '#66AAFF' : '#1E6FE5',
+      infoColorPressed: isDark ? '#3B88EB' : '#185EC7',
+      infoColorSuppl: isDark ? '#66AAFF' : '#2B7FF7',
+      borderRadius: '12px',
       fontFamily:
         "-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif",
-      bodyColor: isDark ? (isWarm ? '#151413' : '#141619') : '#FFFFFF',
-      cardColor: isDark ? (isWarm ? '#211F1D' : '#1E2228') : '#FFFFFF',
-      modalColor: isDark ? (isWarm ? '#211F1D' : '#1E2228') : '#FFFFFF',
-      borderColor: isDark ? (isWarm ? '#312D29' : '#2C313A') : isWarm ? '#ECE7E0' : '#E8EAEE',
+      bodyColor: isDark ? (isWarm ? '#141312' : '#121519') : isWarm ? '#F9F6F2' : '#F4F6F9',
+      cardColor: isDark ? (isWarm ? '#1F1D1B' : '#1B2026') : '#FFFFFF',
+      modalColor: isDark ? (isWarm ? '#1F1D1B' : '#1B2026') : '#FFFFFF',
+      borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15, 23, 42, 0.06)',
     },
     Progress: {
       fillColor: brand.primary,
     },
     Layout: {
-      siderColor: isDark ? (isWarm ? '#1B1917' : '#181B20') : isWarm ? '#FAF8F6' : '#F7F8FA',
-      headerColor: isDark ? (isWarm ? '#151413' : '#141619') : '#FFFFFF',
-      color: isDark ? (isWarm ? '#151413' : '#141619') : '#FFFFFF',
+      siderColor: isDark ? (isWarm ? '#191716' : '#161A20') : '#FFFFFF',
+      headerColor: isDark ? (isWarm ? '#191716' : '#161A20') : 'rgba(255, 255, 255, 0.88)',
+      color: isDark ? (isWarm ? '#141312' : '#121519') : isWarm ? '#F9F6F2' : '#F4F6F9',
     },
     Card: {
-      borderRadius: '12px',
+      borderRadius: '16px',
+      borderColor: isDark ? 'rgba(255,255,255,0.07)' : 'rgba(15, 23, 42, 0.05)',
     },
     Menu: {
-      borderRadius: '8px',
-      itemHeight: '38px',
+      borderRadius: '10px',
+      itemHeight: '42px',
+    },
+    Button: {
+      borderRadiusMedium: '10px',
+      borderRadiusSmall: '8px',
+      borderRadiusTiny: '8px',
+    },
+    Input: {
+      borderRadius: '10px',
     },
   }
 })

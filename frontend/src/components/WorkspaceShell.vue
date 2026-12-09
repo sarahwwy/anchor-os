@@ -3,8 +3,6 @@ import { computed, h, onBeforeUnmount, onMounted, nextTick, reactive, ref } from
 import {
   NBadge,
   NButton,
-  NDrawer,
-  NDrawerContent,
   NInput,
   NLayout,
   NLayoutContent,
@@ -13,7 +11,6 @@ import {
   NMenu,
   NModal,
   NTabPane,
-  NTab,
   NTabs,
   NTag,
   useMessage,
@@ -22,6 +19,8 @@ import { api } from '../api/client'
 import GlobalSearchPanel from './GlobalSearchPanel.vue'
 import CalendarView from './CalendarView.vue'
 import ButlerHomeView from './ButlerHomeView.vue'
+import LifeGridHub from './LifeGridHub.vue'
+import MeView from './MeView.vue'
 import HubView from './HubView.vue'
 import WorkView from './WorkView.vue'
 import HealthView from './HealthView.vue'
@@ -44,11 +43,9 @@ const message = useMessage()
 // ==================== Shell & Responsive State ====================
 const activeView = ref('hub')
 const workInitialTab = ref('milestones')
-const hubTab = ref('butler')
-// 全局搜索跳转：各视图的目标标签页（先清空再赋值，保证重复跳转同一标签也能触发 watch）
+// 全局搜索 / 生活网格跳转：各视图的目标标签页（先清空再赋值，保证重复跳转同一标签也能触发 watch）
 const viewTabs = ref({ health: '', finance: '', life: '', review: '' })
 const sidebarCollapsed = ref(false)
-const mobileNavOpen = ref(false)
 const showReminderDrawer = ref(false)
 const showNotifyModal = ref(false)
 const showButlerChat = ref(false)
@@ -56,6 +53,24 @@ const reminderDrawerRef = ref(null)
 const isMobile = ref(false)
 const loading = ref(true)
 const contentRef = ref(null)
+
+const HIDDEN_MODULES_KEY = 'anchoros-hidden-modules'
+function loadHiddenModules() {
+  try {
+    const raw = localStorage.getItem(HIDDEN_MODULES_KEY)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+const hiddenModules = ref(loadHiddenModules())
+function handleUpdateHiddenModules(nextList) {
+  hiddenModules.value = nextList
+  try {
+    localStorage.setItem(HIDDEN_MODULES_KEY, JSON.stringify(nextList))
+  } catch {}
+}
 
 // ==================== Domain Data ====================
 const summary = ref({
@@ -144,13 +159,21 @@ const showGoalModal = ref(false)
 const goalForm = ref({ title: '', description: '', startDate: '', targetDate: '' })
 
 const viewTitles = {
-  hub: '今日中枢',
+  hub: '今天',
+  calendar: '日历',
+  vault: '生活',
+  me: '我的',
+  board: '番茄专注看板',
   work: '思维与工作',
   health: '健康与运动',
   finance: '财务与理财',
   life: '生活与热爱',
   review: '复盘与年鉴',
 }
+
+const SUB_VIEWS = new Set(['board', 'work', 'health', 'finance', 'life', 'review'])
+const isSubView = computed(() => SUB_VIEWS.has(activeView.value))
+const navActiveKey = computed(() => (isSubView.value ? 'vault' : activeView.value))
 
 const todayDateLabel = computed(() => {
   const d = new Date()
@@ -171,12 +194,12 @@ const activeTimerTaskTitle = computed(() => {
 
 const showSidebarTimer = computed(() => timer.running || timer.left < timer.total)
 
-const latestRunwayLabel = computed(() => {
-  if (!assetSnapshots.value.length) return '盘点'
+const latestNetWorthLabel = computed(() => {
+  if (!assetSnapshots.value.length) return '-'
   const last = assetSnapshots.value[assetSnapshots.value.length - 1]
   const net = (last.cashAmount || 0) + (last.investmentAmount || 0) - (last.debtAmount || 0)
-  if (!last.monthlyExpense) return `${Math.round(net / 10000)}w`
-  return `${(Math.max(0, net) / last.monthlyExpense).toFixed(0)}月`
+  if (Math.abs(net) >= 10000) return `¥${(net / 10000).toFixed(1)}万`
+  return `¥${Math.round(net).toLocaleString('zh-CN')}`
 })
 
 // SVG icon helper for NMenu
@@ -185,8 +208,8 @@ function makeIcon(paths) {
     h(
       'svg',
       {
-        width: 16,
-        height: 16,
+        width: 17,
+        height: 17,
         viewBox: '0 0 24 24',
         fill: 'none',
         stroke: 'currentColor',
@@ -198,77 +221,42 @@ function makeIcon(paths) {
     )
 }
 
-function makeMenuLabel(text, badgeText, isAmber = false) {
-  return () =>
-    h('div', { class: 'nmenu-label-row' }, [
-      h('span', { class: 'nmenu-label-text' }, text),
-      badgeText !== undefined
-        ? h(
-            'span',
-            { class: isAmber ? 'nav-badge-amber tnum' : 'nav-badge tnum' },
-            String(badgeText)
-          )
-        : null,
-    ])
-}
-
 const menuOptions = computed(() => [
   {
     key: 'hub',
-    label: makeMenuLabel('今日中枢', `${summary.value.todayDoneTasks}/${summary.value.todayTotalTasks}`),
+    label: '今天',
     icon: makeIcon([
-      ['rect', { x: 3, y: 3, width: 7, height: 8, rx: 1.5 }],
-      ['rect', { x: 14, y: 3, width: 7, height: 5, rx: 1.5 }],
-      ['rect', { x: 14, y: 12, width: 7, height: 9, rx: 1.5 }],
-      ['rect', { x: 3, y: 15, width: 7, height: 6, rx: 1.5 }],
+      ['circle', { cx: 12, cy: 12, r: 4 }],
+      ['path', { d: 'M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41' }],
     ]),
   },
   {
-    type: 'group',
-    key: 'grp-core',
-    label: '全维度生命域',
-    children: [
-      {
-        key: 'work',
-        label: makeMenuLabel('思维与工作', `${summary.value.milestonePercent}%`),
-        icon: makeIcon([
-          ['circle', { cx: 12, cy: 12, r: 9 }],
-          ['circle', { cx: 12, cy: 12, r: 4 }],
-          ['line', { x1: 12, y1: 3, x2: 12, y2: 5.5 }],
-        ]),
-      },
-      {
-        key: 'health',
-        label: makeMenuLabel('健康与运动', `${medicalRecords.value.length + workouts.value.length}`),
-        icon: makeIcon([
-          ['path', { d: 'M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z' }],
-        ]),
-      },
-      {
-        key: 'finance',
-        label: makeMenuLabel('财务与理财', latestRunwayLabel.value),
-        icon: makeIcon([
-          ['rect', { x: 2, y: 5, width: 20, height: 14, rx: 2 }],
-          ['line', { x1: 2, y1: 10, x2: 22, y2: 10 }],
-        ]),
-      },
-      {
-        key: 'life',
-        label: makeMenuLabel('生活与热爱', `${summary.value.todayHabitsDone}/${summary.value.totalHabits}`),
-        icon: makeIcon([
-          ['path', { d: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z' }],
-          ['path', { d: 'M12 7v5l3 2' }],
-        ]),
-      },
-      {
-        key: 'review',
-        label: makeMenuLabel('复盘与年鉴', '14天'),
-        icon: makeIcon([
-          ['path', { d: 'M3 3v18h18' }],
-          ['path', { d: 'm7 15 4-4 4 3 5-6' }],
-        ]),
-      },
-    ],
+    key: 'calendar',
+    label: '日历',
+    icon: makeIcon([
+      ['rect', { x: 3, y: 4, width: 18, height: 18, rx: 2 }],
+      ['line', { x1: 16, y1: 2, x2: 16, y2: 6 }],
+      ['line', { x1: 8, y1: 2, x2: 8, y2: 6 }],
+      ['line', { x1: 3, y1: 10, x2: 21, y2: 10 }],
+    ]),
+  },
+  {
+    key: 'vault',
+    label: '生活',
+    icon: makeIcon([
+      ['rect', { x: 3, y: 3, width: 7, height: 7, rx: 1.8 }],
+      ['rect', { x: 14, y: 3, width: 7, height: 7, rx: 1.8 }],
+      ['rect', { x: 14, y: 14, width: 7, height: 7, rx: 1.8 }],
+      ['rect', { x: 3, y: 14, width: 7, height: 7, rx: 1.8 }],
+    ]),
+  },
+  {
+    key: 'me',
+    label: '我的',
+    icon: makeIcon([
+      ['path', { d: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2' }],
+      ['circle', { cx: 12, cy: 7, r: 4 }],
+    ]),
   },
 ])
 
@@ -289,8 +277,29 @@ function switchView(view) {
     }
     activeView.value = view
   }
-  mobileNavOpen.value = false
   contentRef.value?.scrollTo({ top: 0 })
+}
+
+function openModule(target) {
+  if (!target) return
+  const [view, tab] = String(target).split('/')
+  if (view === 'reminders') {
+    showReminderDrawer.value = true
+    return
+  }
+  if (view === 'work') {
+    switchView(tab === 'pipeline' ? 'pipeline' : tab === 'mind' ? 'mind' : 'work')
+    return
+  }
+  if (view in viewTabs.value) {
+    viewTabs.value[view] = ''
+    switchView(view)
+    nextTick(() => {
+      viewTabs.value[view] = tab || ''
+    })
+    return
+  }
+  switchView(view)
 }
 
 function openReminderDrawer(openCreateModal = false) {
@@ -302,12 +311,12 @@ function openReminderDrawer(openCreateModal = false) {
 
 function handleToggleTheme() {
   emit('toggle-theme')
-  message.info(props.theme === 'dark' ? '已切换至极简白浅色模式' : '已切换至深色模式')
+  message.info(props.theme === 'dark' ? '已切换至清爽浅色模式' : '已切换至深色模式')
 }
 
 function handleSetAccent(next) {
   emit('set-accent', next)
-  message.info(next === 'warm' ? '已切换至暖煦橙主色' : '已切换至清朗蓝主色')
+  message.info(next === 'warm' ? '已切换至暖煦橙主色' : '已切换至清朗绿主色')
 }
 
 // ==================== Data Fetching ====================
@@ -1357,28 +1366,13 @@ async function submitCmdTask() {
 }
 
 function navigateFromSearch(link) {
-  const [view, tab] = String(link || '').split('/')
   showCmdModal.value = false
-  if (view === 'reminders') {
-    showReminderDrawer.value = true
-    return
-  }
-  if (view === 'work') {
-    switchView(tab === 'pipeline' ? 'pipeline' : tab === 'mind' ? 'mind' : 'work')
-    return
-  }
-  if (view in viewTabs.value) {
-    viewTabs.value[view] = ''
-    switchView(view)
-    nextTick(() => {
-      viewTabs.value[view] = tab || ''
-    })
-  }
+  openModule(link)
 }
 
 function jumpFromCmd(view) {
   showCmdModal.value = false
-  switchView(view)
+  openModule(view)
 }
 
 function updateViewport() {
@@ -1409,19 +1403,19 @@ onBeforeUnmount(() => {
 <template>
   <div class="aos-app" :data-theme="theme" :data-accent="accent">
     <NLayout position="absolute" has-sider>
-      <!-- 桌面端左侧 Naive UI 折叠导航栏 -->
+      <!-- 桌面端左侧清爽导航栏 -->
       <NLayoutSider
         v-if="!isMobile"
         bordered
         collapse-mode="width"
         :collapsed-width="68"
-        :width="240"
+        :width="216"
         :collapsed="sidebarCollapsed"
         class="aos-n-sider"
         content-style="display: flex; flex-direction: column; height: 100%; overflow: hidden;"
       >
         <div class="sidebar-brand">
-          <div class="brand-left">
+          <div class="brand-left" style="cursor: pointer" @click="switchView('hub')">
             <div class="brand-logo" aria-hidden="true">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="12" cy="5" r="2.4" />
@@ -1464,9 +1458,9 @@ onBeforeUnmount(() => {
           </NButton>
         </div>
 
-        <div style="flex: 1; overflow-y: auto; padding: 6px 0">
+        <div style="flex: 1; overflow-y: auto; padding: 10px 0">
           <NMenu
-            :value="activeView"
+            :value="navActiveKey"
             :collapsed="sidebarCollapsed"
             :collapsed-width="68"
             :collapsed-icon-size="18"
@@ -1492,27 +1486,20 @@ onBeforeUnmount(() => {
             <NButton type="primary" size="tiny" style="flex: 1" @click="handleToggleTimer()">
               {{ timer.running ? '暂停' : '继续' }}
             </NButton>
-            <NButton size="tiny" @click="switchView('hub')">查看</NButton>
+            <NButton size="tiny" @click="switchView('board')">查看</NButton>
           </div>
         </div>
 
-        <div class="sidebar-footer">
+        <div class="sidebar-footer" style="cursor: pointer" @click="switchView('me')">
           <div class="flex-row" style="min-width: 0; padding: 0 4px">
             <div class="user-avatar">A</div>
             <div v-if="!sidebarCollapsed" style="min-width: 0">
-              <div style="font-size: 12.5px; font-weight: 500">个人工作空间</div>
+              <div style="font-size: 12.5px; font-weight: 500">个人空间</div>
               <div class="muted tnum" style="font-size: 12px">主线第 {{ summary.mainlineDays }} 天</div>
             </div>
           </div>
         </div>
       </NLayoutSider>
-
-      <!-- 移动端抽屉导航 -->
-      <NDrawer v-model:show="mobileNavOpen" :width="256" placement="left">
-        <NDrawerContent title="AnchorOS · 锚点" body-content-style="padding: 8px 0">
-          <NMenu :value="activeView" :indent="16" :options="menuOptions" @update:value="switchView" />
-        </NDrawerContent>
-      </NDrawer>
 
       <!-- 右侧主内容区（顶部固定 + 内容区独立滚动） -->
       <NLayout
@@ -1522,86 +1509,31 @@ onBeforeUnmount(() => {
         <NLayoutHeader bordered class="topbar">
           <div class="topbar-left">
             <NButton
-              v-if="isMobile"
-              quaternary
+              v-if="isSubView"
               size="small"
-              aria-label="打开菜单"
-              @click="mobileNavOpen = true"
+              secondary
+              @click="switchView('vault')"
             >
-              <template #icon>
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-                  <line x1="3" y1="6" x2="21" y2="6" />
-                  <line x1="3" y1="12" x2="21" y2="12" />
-                  <line x1="3" y1="18" x2="21" y2="18" />
-                </svg>
-              </template>
+              ← 返回生活
             </NButton>
             <h1 class="topbar-title">{{ viewTitles[activeView] || 'AnchorOS' }}</h1>
-            <span class="topbar-date hide-sm">{{ todayDateLabel }}</span>
+            <span v-if="!isSubView" class="topbar-date hide-sm">{{ todayDateLabel }}</span>
           </div>
 
-          <button type="button" class="cmd-trigger" @click="openCmdModal('thought')">
+          <button type="button" class="cmd-trigger" @click="openCmdModal('search')">
             <span class="flex-row" style="gap: 8px; overflow: hidden">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
                 <circle cx="11" cy="11" r="7" />
                 <line x1="21" y1="21" x2="16.65" y2="16.65" />
               </svg>
               <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">
-                搜索全部内容、快速停放想法、新建任务或跳转视图...
+                搜索全站内容、快速记想法或跳转模块...
               </span>
             </span>
             <kbd class="cmd-kbd">⌘K</kbd>
           </button>
 
           <div class="topbar-right">
-            <!-- 清朗蓝 / 暖煦橙 双主色切换 -->
-            <div class="accent-switch" role="radiogroup" aria-label="切换主题主色">
-              <button
-                id="accent-blue-btn"
-                type="button"
-                class="accent-opt"
-                :class="{ active: accent === 'blue' }"
-                :aria-checked="String(accent === 'blue')"
-                title="清朗蓝主色"
-                @click="handleSetAccent('blue')"
-              >
-                <span class="accent-dot" style="background: #245bdb"></span>
-                <span class="hide-sm">清朗蓝</span>
-              </button>
-              <button
-                id="accent-warm-btn"
-                type="button"
-                class="accent-opt"
-                :class="{ active: accent === 'warm' }"
-                :aria-checked="String(accent === 'warm')"
-                title="暖煦橙主色"
-                @click="handleSetAccent('warm')"
-              >
-                <span class="accent-dot" style="background: #c85a19"></span>
-                <span class="hide-sm">暖煦橙</span>
-              </button>
-            </div>
-
-            <!-- 浅色 / 深色切换 -->
-            <NButton
-              id="theme-toggle-btn"
-              size="small"
-              secondary
-              title="切换浅色 / 深色外观"
-              aria-label="切换浅色或深色外观"
-              @click="handleToggleTheme"
-            >
-              <template #icon>
-                <svg v-if="theme === 'light'" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-                  <circle cx="12" cy="12" r="4" />
-                  <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-                </svg>
-                <svg v-else width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-                </svg>
-              </template>
-            </NButton>
-
             <!-- 全局提醒与备忘抽屉入口（带待办/待服药角标） -->
             <NBadge :value="reminderBadgeCount" :max="99" :show="reminderBadgeCount > 0">
               <NButton
@@ -1618,11 +1550,11 @@ onBeforeUnmount(() => {
                     <path d="M13.73 21a2 2 0 0 1-3.46 0" />
                   </svg>
                 </template>
-                <span class="hide-sm">提醒备忘</span>
+                <span class="hide-sm">提醒</span>
               </NButton>
             </NBadge>
 
-            <!-- AI 个人管家对话抽屉入口 (V3.3) -->
+            <!-- AI 个人管家对话抽屉入口 -->
             <NButton
               id="butler-chat-btn"
               size="small"
@@ -1634,10 +1566,6 @@ onBeforeUnmount(() => {
             >
               ✨ 问管家
             </NButton>
-
-            <NButton type="primary" size="small" @click="openCmdModal('thought')">
-              + 速记想法
-            </NButton>
           </div>
         </NLayoutHeader>
 
@@ -1647,20 +1575,10 @@ onBeforeUnmount(() => {
           content-style="background: var(--bg-page); min-height: 100%;"
         >
           <main class="workspace-main">
-            <NTabs
-              v-if="activeView === 'hub'"
-              v-model:value="hubTab"
-              type="segment"
-              size="small"
-              style="width: 340px; max-width: 100%; margin-bottom: 12px"
-            >
-              <NTab name="butler">✨ 个人管家</NTab>
-              <NTab name="today">今日看板</NTab>
-              <NTab name="calendar">日历</NTab>
-            </NTabs>
             <ButlerHomeView
-              v-if="activeView === 'hub' && hubTab === 'butler'"
+              v-if="activeView === 'hub'"
               :goal="goal"
+              :summary="summary"
               :tasks="tasks"
               :habit-matrix="habitMatrix"
               :today-review="todayReview"
@@ -1668,7 +1586,10 @@ onBeforeUnmount(() => {
               :medications="medications"
               :butler-briefing="butlerBriefing"
               :butler-patrolling="butlerPatrolling"
-              @navigate="switchView"
+              @navigate="openModule"
+              @open-module="openModule"
+              @open-reminder-drawer="openReminderDrawer"
+              @open-cmd-modal="openCmdModal"
               @butler-patrol="handleButlerPatrol"
               @dismiss-butler-alert="handleDismissButlerAlert"
               @open-evening-draft="handleOpenEveningDraft"
@@ -1681,14 +1602,38 @@ onBeforeUnmount(() => {
               @complete-reminder="handleCompleteReminder"
               @snooze-reminder="handleSnoozeReminder"
               @quick-energy="handleQuickEnergy"
-              @executed="refreshAll"
+              @executed="loadAll"
             />
+
             <CalendarView
-              v-else-if="activeView === 'hub' && hubTab === 'calendar'"
-              @navigate="navigateFromSearch"
+              v-else-if="activeView === 'calendar'"
+              @navigate="openModule"
             />
+
+            <LifeGridHub
+              v-else-if="activeView === 'vault'"
+              :hidden-modules="hiddenModules"
+              @open-module="openModule"
+              @update:hidden-modules="handleUpdateHiddenModules"
+            />
+
+            <MeView
+              v-else-if="activeView === 'me'"
+              :theme="theme"
+              :accent="accent"
+              :summary="summary"
+              :goal="goal"
+              :latest-net-worth-label="latestNetWorthLabel"
+              @toggle-theme="handleToggleTheme"
+              @set-accent="handleSetAccent"
+              @open-notify-settings="showNotifyModal = true"
+              @open-butler-chat="showButlerChat = true"
+              @open-module="openModule"
+              @open-goal-modal="openGoalModal"
+            />
+
             <HubView
-              v-else-if="activeView === 'hub'"
+              v-else-if="activeView === 'board'"
               :goal="goal"
               :summary="summary"
               :tasks="tasks"
@@ -1702,7 +1647,7 @@ onBeforeUnmount(() => {
               :butler-patrolling="butlerPatrolling"
               :timer="timer"
               :loading="loading"
-              @navigate="switchView"
+              @navigate="openModule"
               @open-goal-modal="openGoalModal"
               @open-reminder-drawer="openReminderDrawer"
               @butler-patrol="handleButlerPatrol"
@@ -1840,6 +1785,62 @@ onBeforeUnmount(() => {
       </NLayout>
     </NLayout>
 
+    <!-- 移动端底部 4 入口 Tab Bar（App 风格） -->
+    <nav v-if="isMobile" class="mobile-bottom-nav" aria-label="主导航">
+      <button
+        type="button"
+        class="mobile-tab-btn"
+        :class="{ active: navActiveKey === 'hub' }"
+        @click="switchView('hub')"
+      >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+        </svg>
+        <span>今天</span>
+      </button>
+      <button
+        type="button"
+        class="mobile-tab-btn"
+        :class="{ active: navActiveKey === 'calendar' }"
+        @click="switchView('calendar')"
+      >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <rect x="3" y="4" width="18" height="18" rx="2" />
+          <line x1="16" y1="2" x2="16" y2="6" />
+          <line x1="8" y1="2" x2="8" y2="6" />
+          <line x1="3" y1="10" x2="21" y2="10" />
+        </svg>
+        <span>日历</span>
+      </button>
+      <button
+        type="button"
+        class="mobile-tab-btn"
+        :class="{ active: navActiveKey === 'vault' }"
+        @click="switchView('vault')"
+      >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <rect x="3" y="3" width="7" height="7" rx="1.8" />
+          <rect x="14" y="3" width="7" height="7" rx="1.8" />
+          <rect x="14" y="14" width="7" height="7" rx="1.8" />
+          <rect x="3" y="14" width="7" height="7" rx="1.8" />
+        </svg>
+        <span>生活</span>
+      </button>
+      <button
+        type="button"
+        class="mobile-tab-btn"
+        :class="{ active: navActiveKey === 'me' }"
+        @click="switchView('me')"
+      >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+          <circle cx="12" cy="7" r="4" />
+        </svg>
+        <span>我的</span>
+      </button>
+    </nav>
+
     <!-- 全局快速捕获 / 跳转弹窗 (Naive UI NModal) -->
     <NModal v-model:show="showCmdModal" preset="card" title="快速捕获与跳转" style="width: min(540px, 94vw)">
       <NTabs v-model:value="cmdTab" type="segment" size="small">
@@ -1905,12 +1906,12 @@ onBeforeUnmount(() => {
           <div class="grid-2" style="gap: 10px; padding-top: 8px">
             <button
               v-for="item in [
-                { k: 'hub', t: '今日中枢', d: '主线聚焦、提醒条与停车场' },
-                { k: 'work', t: '思维与工作', d: '里程碑、想法孵化、学习与求职' },
-                { k: 'health', t: '健康与运动', d: '健康卡、就医档案与运动记录' },
-                { k: 'finance', t: '财务与理财', d: '净资产曲线、自由跑道与订阅' },
-                { k: 'life', t: '生活与热爱', d: '习惯矩阵、书影音馆与旅行足迹' },
-                { k: 'review', t: '复盘与年鉴', d: '14天趋势、年度年鉴与备份导出' },
+                { k: 'hub', t: '今天', d: '管家对话、今日待办与核心指标' },
+                { k: 'calendar', t: '日历', d: '月视图日程、提醒与待办一览' },
+                { k: 'vault', t: '生活', d: '按需开启全部个人管理工具' },
+                { k: 'finance/ledger', t: '收支记账', d: '多账户流水、预算与月度报表' },
+                { k: 'health/medications', t: '健康与用药', d: '服药打卡、体检指标与病程' },
+                { k: 'board', t: '番茄专注', d: '专注计时与想法停车场' },
               ]"
               :key="item.k"
               type="button"
@@ -1978,7 +1979,7 @@ onBeforeUnmount(() => {
       @toggle-pin-reminder="handleTogglePinReminder"
       @delete-reminder="handleDeleteReminder"
       @toggle-dose="handleToggleDose"
-      @navigate="switchView"
+      @navigate="openModule"
       @open-notify-settings="showNotifyModal = true"
     />
 
@@ -1989,7 +1990,7 @@ onBeforeUnmount(() => {
     <ButlerChatDrawer
       v-model:show="showButlerChat"
       @executed="loadAll"
-      @navigate="switchView"
+      @navigate="openModule"
     />
   </div>
 </template>

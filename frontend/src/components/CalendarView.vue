@@ -246,16 +246,18 @@ async function submitAdd() {
     </div>
 
     <div class="flex-row" style="gap: 6px; flex-wrap: wrap">
-      <NTag
+      <button
         v-for="t in TYPE_META"
         :key="t.key"
-        size="small"
-        checkable
-        :checked="selectedTypes.includes(t.key)"
-        @update:checked="toggleType(t.key)"
+        type="button"
+        class="cal-filter-pill"
+        :class="{ active: selectedTypes.includes(t.key) }"
+        :style="selectedTypes.includes(t.key) ? { borderColor: t.color + '66', background: t.color + '14' } : {}"
+        @click="toggleType(t.key)"
       >
-        <span :style="{ color: t.color }">●</span> {{ t.label }}
-      </NTag>
+        <span class="cal-dot" :style="{ background: t.color }"></span>
+        <span>{{ t.label }}</span>
+      </button>
     </div>
 
     <NSpin :show="loading">
@@ -411,6 +413,29 @@ async function submitAdd() {
 .cal-chip.done {
   text-decoration: line-through;
   opacity: 0.6;
+}
+.cal-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--bg-surface);
+  color: var(--ink-3);
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.cal-filter-pill.active {
+  color: var(--ink-1);
+  font-weight: 500;
+}
+.cal-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
 }
 .cal-more {
   font-size: 11px;

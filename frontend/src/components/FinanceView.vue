@@ -641,7 +641,7 @@ function submitDoc() {
     </template>
 
     <!-- Tab 3: 证件 / 合同 / 保单到期管家 (V3.2) -->
-    <template v-else>
+    <template v-else-if="activeTab === 'documents'">
       <NCard v-if="documents.length === 0">
         <NEmpty description="暂无重要证件/合同/保单记录，把护照、驾照、租房合同和保单存进来防遗忘" />
       </NCard>
