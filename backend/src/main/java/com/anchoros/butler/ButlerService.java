@@ -1,0 +1,526 @@
+package com.anchoros.butler;
+
+import com.anchoros.common.ResourceNotFoundException;
+import com.anchoros.finance.AssetSnapshot;
+import com.anchoros.finance.AssetSnapshotMapper;
+import com.anchoros.finance.RecurringSubscription;
+import com.anchoros.finance.RecurringSubscriptionMapper;
+import com.anchoros.health.*;
+import com.anchoros.inbox.Thought;
+import com.anchoros.inbox.ThoughtMapper;
+import com.anchoros.inbox.ThoughtStatus;
+import com.anchoros.life.HabitCheckin;
+import com.anchoros.life.HabitCheckinMapper;
+import com.anchoros.life.HabitMapper;
+import com.anchoros.mainline.*;
+import com.anchoros.reminder.PersonalReminder;
+import com.anchoros.reminder.PersonalReminderMapper;
+import com.anchoros.review.DailyReview;
+import com.anchoros.review.DailyReviewMapper;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.YearMonth;
+import java.time.temporal.ChronoUnit;
+import java.util.*;
+
+/**
+ * 个人管家核心引擎（L1 纯本地确定性规则）：
+ * 1) 晨间/实时全局简报与温和管家贴士
+ * 2) 定时 + 手动跨领域规则巡检（去重落库）
+ * 3) 晚间一键复盘初稿自动汇总
+ */
+@Service
+public class ButlerService {
+
+    private final MainlineService mainlineService;
+    private final FocusTaskMapper taskMapper;
+    private final MilestoneStepMapper stepMapper;
+    private final ThoughtMapper thoughtMapper;
+    private final HealthService healthService;
+    private final MedicalCaseMapper medicalCaseMapper;
+    private final WorkoutLogMapper workoutMapper;
+    private final HabitMapper habitMapper;
+    private final HabitCheckinMapper checkinMapper;
+    private final AssetSnapshotMapper snapshotMapper;
+    private final RecurringSubscriptionMapper subscriptionMapper;
+    private final PersonalReminderMapper reminderMapper;
+    private final DailyReviewMapper reviewMapper;
+    private final ButlerAlertMapper alertMapper;
+
+    public ButlerService(
+            MainlineService mainlineService,
+            FocusTaskMapper taskMapper,
+            MilestoneStepMapper stepMapper,
+            ThoughtMapper thoughtMapper,
+            HealthService healthService,
+            MedicalCaseMapper medicalCaseMapper,
+            WorkoutLogMapper workoutMapper,
+            HabitMapper habitMapper,
+            HabitCheckinMapper checkinMapper,
+            AssetSnapshotMapper snapshotMapper,
+            RecurringSubscriptionMapper subscriptionMapper,
+            PersonalReminderMapper reminderMapper,
+            DailyReviewMapper reviewMapper,
+            ButlerAlertMapper alertMapper
+    ) {
+        this.mainlineService = mainlineService;
+        this.taskMapper = taskMapper;
+        this.stepMapper = stepMapper;
+        this.thoughtMapper = thoughtMapper;
+        this.healthService = healthService;
+        this.medicalCaseMapper = medicalCaseMapper;
+        this.workoutMapper = workoutMapper;
+        this.habitMapper = habitMapper;
+        this.checkinMapper = checkinMapper;
+        this.snapshotMapper = snapshotMapper;
+        this.subscriptionMapper = subscriptionMapper;
+        this.reminderMapper = reminderMapper;
+        this.reviewMapper = reviewMapper;
+        this.alertMapper = alertMapper;
+    }
+
+    public record DailyBriefing(
+            String greeting,
+            LocalDate date,
+            String mainlineTitle,
+            long mainlineDays,
+            int milestonePercent,
+            long todayTasksDone,
+            long todayTasksTotal,
+            int activeMedicationsCount,
+            int pendingMedDosesToday,
+            int totalMedDosesToday,
+            long dueRemindersCount,
+            long upcomingFollowUpsCount,
+            Double recentAvgEnergy,
+            List<String> careTips,
+            List<ButlerAlert> alerts
+    ) {}
+
+    public record EveningDraft(
+            LocalDate date,
+            int suggestedEnergy,
+            String draftProgressNote,
+            String draftDistractionNote,
+            int completedTasksCount,
+            int totalTasksCount,
+            int takenDosesCount,
+            int totalDosesCount,
+            int habitsDoneCount,
+            int totalHabitsCount,
+            int todayWorkoutMinutes,
+            long parkedThoughtsCount
+    ) {}
+
+    @Transactional
+    public DailyBriefing getDailyBriefing() {
+        LocalDate today = LocalDate.now();
+        runRulePatrol();
+
+        MainlineGoal goal = mainlineService.getOrCreateActiveGoal();
+        long mainlineDays = Math.max(1, ChronoUnit.DAYS.between(goal.getStartDate(), today) + 1);
+        long msTotal = stepMapper.selectCount(null);
+        long msDone = stepMapper.selectCount(Wrappers.<MilestoneStep>lambdaQuery().eq(MilestoneStep::isDone, true));
+        int msPct = msTotal == 0 ? 0 : (int) Math.round((msDone * 100.0) / msTotal);
+
+        long todayTotal = taskMapper.selectCount(Wrappers.<FocusTask>lambdaQuery().eq(FocusTask::getFocusDate, today));
+        long todayDone = taskMapper.selectCount(Wrappers.<FocusTask>lambdaQuery()
+                .eq(FocusTask::getFocusDate, today)
+                .eq(FocusTask::getStatus, TaskStatus.DONE));
+
+        List<HealthService.MedicationPlanView> activeMeds = healthService.listMedicationPlans(today).stream()
+                .filter(HealthService.MedicationPlanView::active)
+                .toList();
+        int totalDoses = 0;
+        int takenDoses = 0;
+        for (var m : activeMeds) {
+            totalDoses += m.slots().size();
+            takenDoses += (int) m.slots().stream().filter(s -> m.todayTakenSlots().contains(s)).count();
+        }
+        int pendingDoses = Math.max(0, totalDoses - takenDoses);
+
+        long dueReminders = reminderMapper.selectCount(
+                new LambdaQueryWrapper<PersonalReminder>()
+                        .eq(PersonalReminder::getStatus, "PENDING")
+                        .isNotNull(PersonalReminder::getRemindDate)
+                        .le(PersonalReminder::getRemindDate, today.plusDays(7))
+        );
+
+        long upcomingFollowUps = medicalCaseMapper.selectCount(
+                new LambdaQueryWrapper<MedicalCase>()
+                        .ne(MedicalCase::getStage, "RECOVERED")
+                        .isNotNull(MedicalCase::getNextFollowUpDate)
+                        .ge(MedicalCase::getNextFollowUpDate, today.minusDays(3))
+                        .le(MedicalCase::getNextFollowUpDate, today.plusDays(14))
+        );
+
+        List<DailyReview> recent3 = reviewMapper.selectList(
+                new LambdaQueryWrapper<DailyReview>()
+                        .orderByDesc(DailyReview::getReviewDate)
+                        .last("LIMIT 3")
+        );
+        Double recentAvgEnergy = recent3.isEmpty()
+                ? null
+                : Math.round(recent3.stream().mapToInt(DailyReview::getEnergyLevel).average().orElse(3.0) * 10.0) / 10.0;
+
+        List<String> careTips = buildCareTips(today, activeMeds, pendingDoses, recent3, todayTotal - todayDone);
+        List<ButlerAlert> activeAlerts = listActiveAlerts();
+
+        return new DailyBriefing(
+                buildGreeting(),
+                today,
+                goal.getTitle(),
+                mainlineDays,
+                msPct,
+                todayDone,
+                todayTotal,
+                activeMeds.size(),
+                pendingDoses,
+                totalDoses,
+                dueReminders,
+                upcomingFollowUps,
+                recentAvgEnergy,
+                careTips,
+                activeAlerts
+        );
+    }
+
+    /**
+     * 每 30 分钟后台自动巡检一次全库规则，按 alertKey 幂等去重。
+     */
+    @Scheduled(cron = "0 0/30 * * * *")
+    @Transactional
+    public List<ButlerAlert> runRulePatrol() {
+        LocalDate today = LocalDate.now();
+
+        // 规则 1：今日尚有待服药物
+        List<HealthService.MedicationPlanView> activeMeds = healthService.listMedicationPlans(today).stream()
+                .filter(HealthService.MedicationPlanView::active)
+                .toList();
+        int pendingDoses = 0;
+        List<String> pendingDrugNames = new ArrayList<>();
+        for (var m : activeMeds) {
+            long left = m.slots().stream().filter(s -> !m.todayTakenSlots().contains(s)).count();
+            if (left > 0) {
+                pendingDoses += (int) left;
+                pendingDrugNames.add(m.drugName());
+            }
+        }
+        String medKey = "MED_PENDING_" + today;
+        if (pendingDoses > 0) {
+            upsertAlert(medKey, "WARNING", "HEALTH",
+                    "今日还有 " + pendingDoses + " 次药物待服",
+                    "涉及药品：" + String.join("、", pendingDrugNames) + "。按医嘱服药并在首页或铃铛一键打卡。",
+                    "health");
+        } else {
+            markDismissedIfExists(medKey);
+        }
+
+        // 规则 2：未来 7 天内有长期病程复查
+        List<MedicalCase> casesDue = medicalCaseMapper.selectList(
+                new LambdaQueryWrapper<MedicalCase>()
+                        .ne(MedicalCase::getStage, "RECOVERED")
+                        .isNotNull(MedicalCase::getNextFollowUpDate)
+                        .ge(MedicalCase::getNextFollowUpDate, today.minusDays(3))
+                        .le(MedicalCase::getNextFollowUpDate, today.plusDays(7))
+        );
+        for (MedicalCase c : casesDue) {
+            long days = ChronoUnit.DAYS.between(today, c.getNextFollowUpDate());
+            String when = days < 0 ? "已逾期 " + Math.abs(days) + " 天" : (days == 0 ? "就是今天" : days + " 天后");
+            upsertAlert("CASE_FOLLOWUP_" + c.getId() + "_" + c.getNextFollowUpDate(),
+                    days <= 1 ? "URGENT" : "WARNING", "HEALTH",
+                    "病程复查临近：" + c.getTitle() + "（" + when + "）",
+                    "主诊：" + safe(c.getPrimaryHospital()) + " " + safe(c.getPrimaryDoctor())
+                            + (c.getAttentionNotes() != null && !c.getAttentionNotes().isBlank() ? " · 注意：" + c.getAttentionNotes() : ""),
+                    "health");
+        }
+
+        // 规则 3：今天到期或已逾期的个人待办提醒
+        List<PersonalReminder> overdueOrToday = reminderMapper.selectList(
+                new LambdaQueryWrapper<PersonalReminder>()
+                        .eq(PersonalReminder::getStatus, "PENDING")
+                        .isNotNull(PersonalReminder::getRemindDate)
+                        .le(PersonalReminder::getRemindDate, today)
+        );
+        for (PersonalReminder pr : overdueOrToday) {
+            long days = ChronoUnit.DAYS.between(today, pr.getRemindDate());
+            String prefix = days < 0 ? "逾期备忘：" : "今日提醒：";
+            upsertAlert("PERSONAL_DUE_" + pr.getId() + "_" + pr.getRemindDate(),
+                    "HIGH".equals(pr.getPriority()) || days < 0 ? "URGENT" : "WARNING",
+                    "GENERAL",
+                    prefix + pr.getTitle(),
+                    pr.getContent() != null && !pr.getContent().isBlank() ? pr.getContent() : "请及时处理或顺延该条提醒。",
+                    "reminders");
+        }
+
+        // 规则 4：想法冷静期到期可复议
+        List<Thought> dueThoughts = thoughtMapper.selectList(
+                new LambdaQueryWrapper<Thought>()
+                        .eq(Thought::getStatus, ThoughtStatus.PARKED)
+                        .isNotNull(Thought::getCoolingUntil)
+                        .le(Thought::getCoolingUntil, today)
+        );
+        for (Thought t : dueThoughts) {
+            String snippet = t.getContent().length() > 26 ? t.getContent().substring(0, 26) + "..." : t.getContent();
+            upsertAlert("THOUGHT_COOLING_" + t.getId(), "INFO", "MIND",
+                    "冷静期已满，可以复议：「" + snippet + "」",
+                    "如果现在依然很想做且不冲击当前唯一主线，可以进入想法漏斗评估立项或坦然放下。",
+                    "mind");
+        }
+
+        // 规则 5：连续 2 天精力偏低关怀
+        List<DailyReview> last2 = reviewMapper.selectList(
+                new LambdaQueryWrapper<DailyReview>()
+                        .orderByDesc(DailyReview::getReviewDate)
+                        .last("LIMIT 2")
+        );
+        if (last2.size() == 2 && last2.get(0).getEnergyLevel() <= 2 && last2.get(1).getEnergyLevel() <= 2) {
+            upsertAlert("LOW_ENERGY_STREAK_" + today, "WARNING", "HEALTH",
+                    "连续 2 天精力偏低，建议开启「轻量保底模式」",
+                    "近期精力恢复不足，今天把聚焦任务压缩到最轻松的 1 件，今晚优先保障 23:00 前入睡。",
+                    "review");
+        }
+
+        // 规则 6：超过 4 天未运动温和提醒
+        List<WorkoutLog> latestWorkouts = workoutMapper.selectList(
+                new LambdaQueryWrapper<WorkoutLog>()
+                        .orderByDesc(WorkoutLog::getWorkoutDate)
+                        .last("LIMIT 1")
+        );
+        if (!latestWorkouts.isEmpty()) {
+            long gap = ChronoUnit.DAYS.between(latestWorkouts.get(0).getWorkoutDate(), today);
+            if (gap >= 4) {
+                upsertAlert("NO_WORKOUT_" + today, "INFO", "HEALTH",
+                        "已经 " + gap + " 天没记录运动了，抽 15 分钟拉伸或快走吧",
+                        "不需要高强度，活动一下肩颈与下肢能明显拉升下午的专注精力。",
+                        "health");
+            }
+        }
+
+        // 规则 7：本月尚未做月度资产盘点（每月 25 号之后提醒）
+        if (today.getDayOfMonth() >= 25) {
+            String curMonth = YearMonth.now().toString();
+            long count = snapshotMapper.selectCount(
+                    new LambdaQueryWrapper<AssetSnapshot>().eq(AssetSnapshot::getSnapshotMonth, curMonth)
+            );
+            if (count == 0) {
+                upsertAlert("NO_SNAPSHOT_" + curMonth, "INFO", "FINANCE",
+                        curMonth + " 月度资产盘点尚未记录",
+                        "花 3 分钟核对现金、投资与本月支出，更新你的财务安全垫与自由跑道。",
+                        "finance");
+            }
+        }
+
+        // 规则 8：未来 5 天内有固定订阅续费
+        List<RecurringSubscription> renewingSubs = subscriptionMapper.selectList(
+                new LambdaQueryWrapper<RecurringSubscription>()
+                        .eq(RecurringSubscription::isActive, true)
+                        .isNotNull(RecurringSubscription::getNextBillingDate)
+                        .ge(RecurringSubscription::getNextBillingDate, today)
+                        .le(RecurringSubscription::getNextBillingDate, today.plusDays(5))
+        );
+        for (RecurringSubscription s : renewingSubs) {
+            long days = ChronoUnit.DAYS.between(today, s.getNextBillingDate());
+            upsertAlert("SUB_RENEW_" + s.getId() + "_" + s.getNextBillingDate(), "INFO", "FINANCE",
+                    "订阅即将续费：" + s.getName() + "（¥" + s.getAmount() + " · " + (days == 0 ? "今天" : days + "天后") + "）",
+                    "如近期很少使用，可在扣费前决定是否暂停订阅，避免隐形支出。",
+                    "finance");
+        }
+
+        return listActiveAlerts();
+    }
+
+    @Transactional(readOnly = true)
+    public List<ButlerAlert> listActiveAlerts() {
+        List<ButlerAlert> list = alertMapper.selectList(
+                new LambdaQueryWrapper<ButlerAlert>()
+                        .eq(ButlerAlert::isDismissed, false)
+                        .orderByDesc(ButlerAlert::getCreatedAt)
+                        .orderByDesc(ButlerAlert::getId)
+        );
+        list.sort(Comparator
+                .comparingInt((ButlerAlert a) -> levelRank(a.getLevel()))
+                .thenComparing(ButlerAlert::getCreatedAt, Comparator.reverseOrder()));
+        return list;
+    }
+
+    @Transactional
+    public void dismissAlert(Long id) {
+        ButlerAlert a = alertMapper.selectById(id);
+        if (a == null) {
+            throw new ResourceNotFoundException("未找到管家提醒: " + id);
+        }
+        a.setDismissed(true);
+        alertMapper.updateById(a);
+    }
+
+    @Transactional(readOnly = true)
+    public EveningDraft buildEveningDraft() {
+        LocalDate today = LocalDate.now();
+        List<FocusTask> todayTasks = taskMapper.selectList(
+                Wrappers.<FocusTask>lambdaQuery().eq(FocusTask::getFocusDate, today)
+        );
+        List<FocusTask> doneTasks = todayTasks.stream().filter(t -> t.getStatus() == TaskStatus.DONE).toList();
+
+        List<HealthService.MedicationPlanView> activeMeds = healthService.listMedicationPlans(today).stream()
+                .filter(HealthService.MedicationPlanView::active)
+                .toList();
+        int totalDoses = 0;
+        int takenDoses = 0;
+        for (var m : activeMeds) {
+            totalDoses += m.slots().size();
+            takenDoses += (int) m.slots().stream().filter(s -> m.todayTakenSlots().contains(s)).count();
+        }
+
+        long totalHabits = habitMapper.selectCount(null);
+        long habitsDone = checkinMapper.selectCount(
+                Wrappers.<HabitCheckin>lambdaQuery().eq(HabitCheckin::getCheckinDate, today)
+        );
+
+        List<WorkoutLog> todayWorkouts = workoutMapper.selectList(
+                Wrappers.<WorkoutLog>lambdaQuery().eq(WorkoutLog::getWorkoutDate, today)
+        );
+        int workoutMins = todayWorkouts.stream().mapToInt(WorkoutLog::getDurationMinutes).sum();
+        long parkedCount = thoughtMapper.selectCount(
+                Wrappers.<Thought>lambdaQuery().eq(Thought::getStatus, ThoughtStatus.PARKED)
+        );
+
+        StringBuilder progress = new StringBuilder();
+        if (!doneTasks.isEmpty()) {
+            progress.append("主线推进：完成了 ")
+                    .append(doneTasks.stream().map(FocusTask::getTitle).reduce((a, b) -> a + "、" + b).orElse(""))
+                    .append("（").append(doneTasks.size()).append("/").append(todayTasks.size()).append("）。");
+        } else {
+            progress.append("今天主线任务暂未勾选完成，明天挑最小的一步重新启动。");
+        }
+        if (totalDoses > 0) {
+            progress.append("\n用药照顾：今日按计划服药 ").append(takenDoses).append("/").append(totalDoses).append(" 次。");
+        }
+        if (totalHabits > 0) {
+            progress.append("\n生活基本盘：完成习惯打卡 ").append(habitsDone).append("/").append(totalHabits).append(" 项");
+            if (workoutMins > 0) {
+                progress.append("，并运动了 ").append(workoutMins).append(" 分钟");
+            }
+            progress.append("。");
+        }
+
+        String distraction = parkedCount > 0
+                ? "今日想法停车场暂存 " + parkedCount + " 条念头，未打断主线节奏，可留待冷静期后统一评估。"
+                : "今日整体专注度平稳，无明显分心岔路。";
+
+        int suggestedEnergy = 3;
+        if (doneTasks.size() >= 2 && habitsDone >= Math.max(1, totalHabits / 2)) {
+            suggestedEnergy = 4;
+        }
+        if (!todayWorkouts.isEmpty() && doneTasks.size() >= todayTasks.size() && !todayTasks.isEmpty()) {
+            suggestedEnergy = 5;
+        }
+
+        return new EveningDraft(
+                today,
+                suggestedEnergy,
+                progress.toString(),
+                distraction,
+                doneTasks.size(),
+                todayTasks.size(),
+                takenDoses,
+                totalDoses,
+                (int) habitsDone,
+                (int) totalHabits,
+                workoutMins,
+                parkedCount
+        );
+    }
+
+    private List<String> buildCareTips(
+            LocalDate today,
+            List<HealthService.MedicationPlanView> activeMeds,
+            int pendingDoses,
+            List<DailyReview> recent3,
+            long todoTasks
+    ) {
+        List<String> tips = new ArrayList<>();
+        if (!activeMeds.isEmpty() && pendingDoses > 0) {
+            tips.add("你当前有 " + activeMeds.size() + " 种在服药物/补剂，今日还剩 " + pendingDoses + " 次待服，记得按饭前/饭后要求按时服药。");
+        } else if (!activeMeds.isEmpty()) {
+            tips.add("今日在服药物已全部打卡完成，继续保持良好作息帮助身体恢复。");
+        }
+        if (!recent3.isEmpty()) {
+            double avg = recent3.stream().mapToInt(DailyReview::getEnergyLevel).average().orElse(3.0);
+            if (avg <= 2.5) {
+                tips.add("近 3 天平均精力偏低（" + String.format("%.1f", avg) + "/5），今天把目标放轻，稳住 1 件核心小动作就是胜利。");
+            } else if (avg >= 4.0) {
+                tips.add("近 3 天状态很稳（均精力 " + String.format("%.1f", avg) + "/5），适合优先攻克主线里最关键的一块硬骨头。");
+            }
+        }
+        if (todoTasks > 3) {
+            tips.add("今日未完成聚焦任务达到 " + todoTasks + " 件，建议删减或先专攻第 1 件，其余杂念放进停车场。");
+        }
+        if (tips.isEmpty()) {
+            tips.add("节奏平稳有序，专注推进当前唯一主线，顺手照顾好水分与睡眠。");
+        }
+        return tips;
+    }
+
+    private void upsertAlert(String key, String level, String category, String title, String detail, String actionDomain) {
+        ButlerAlert existing = alertMapper.selectOne(
+                new LambdaQueryWrapper<ButlerAlert>().eq(ButlerAlert::getAlertKey, key)
+        );
+        if (existing != null) {
+            if (!existing.isDismissed()) {
+                existing.setLevel(level);
+                existing.setTitle(title);
+                existing.setDetail(detail);
+                alertMapper.updateById(existing);
+            }
+            return;
+        }
+        ButlerAlert alert = new ButlerAlert();
+        alert.setAlertKey(key);
+        alert.setLevel(level);
+        alert.setCategory(category);
+        alert.setTitle(title);
+        alert.setDetail(detail);
+        alert.setActionDomain(actionDomain);
+        alert.setDismissed(false);
+        alert.setCreatedAt(Instant.now());
+        alertMapper.insert(alert);
+    }
+
+    private void markDismissedIfExists(String key) {
+        ButlerAlert existing = alertMapper.selectOne(
+                new LambdaQueryWrapper<ButlerAlert>().eq(ButlerAlert::getAlertKey, key)
+        );
+        if (existing != null && !existing.isDismissed()) {
+            existing.setDismissed(true);
+            alertMapper.updateById(existing);
+        }
+    }
+
+    private int levelRank(String level) {
+        return switch (level != null ? level : "INFO") {
+            case "URGENT" -> 0;
+            case "WARNING" -> 1;
+            default -> 2;
+        };
+    }
+
+    private String buildGreeting() {
+        int hour = LocalTime.now().getHour();
+        if (hour < 6) return "夜深了，早点休息";
+        if (hour < 12) return "早上好，今日管家简报已备好";
+        if (hour < 18) return "下午好，稳住节奏推进主线";
+        return "晚上好，准备温和收口今天吧";
+    }
+
+    private String safe(String s) {
+        return s != null ? s : "";
+    }
+}

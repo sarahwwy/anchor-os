@@ -498,7 +498,26 @@ export const api = {
       method: 'DELETE',
     })
   },
+
+  // V3.0: 个人管家（晨间简报、规则巡检与晚间自动收口）
+  getButlerBriefing() {
+    return request('/api/butler/briefing')
+  },
+  runButlerPatrol() {
+    return request('/api/butler/patrol', {
+      method: 'POST',
+    })
+  },
+  dismissButlerAlert(id) {
+    return request(`/api/butler/alerts/${id}/dismiss`, {
+      method: 'POST',
+    })
+  },
+  getEveningDraft() {
+    return request('/api/butler/evening-draft')
+  },
 }
+
 
 
 

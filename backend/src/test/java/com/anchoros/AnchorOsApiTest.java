@@ -652,7 +652,60 @@ class AnchorOsApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.stage").value("RECOVERED"));
     }
+
+    @Test
+    void v30_butlerBriefingPatrolAndEveningDraft() throws Exception {
+        // 1. 创建一条今日待服药物与一条今日提醒，触发管家规则巡检
+        mockMvc.perform(post("/api/health/medications")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "drugName": "维生素 C 泡腾片",
+                                  "dosage": "1 片",
+                                  "frequency": "每日 1 次",
+                                  "timingNote": "温水冲服",
+                                  "remindTimes": "09:00",
+                                  "active": true
+                                }
+                                """))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/reminders")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "今天提交体检报销单",
+                                  "category": "FINANCE",
+                                  "remindDate": "%s",
+                                  "priority": "HIGH"
+                                }
+                                """.formatted(java.time.LocalDate.now())))
+                .andExpect(status().isOk());
+
+        // 2. 拉取今日管家简报，校验聚合指标与自动预警
+        MvcResult briefRes = mockMvc.perform(get("/api/butler/briefing"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.greeting").isNotEmpty())
+                .andExpect(jsonPath("$.data.pendingMedDosesToday").value(org.hamcrest.Matchers.greaterThanOrEqualTo(1)))
+                .andExpect(jsonPath("$.data.alerts.length()").value(org.hamcrest.Matchers.greaterThanOrEqualTo(1)))
+                .andReturn();
+        long firstAlertId = objectMapper.readTree(briefRes.getResponse().getContentAsString())
+                .path("data").path("alerts").get(0).path("id").asLong();
+
+        // 3. 再次巡检验证幂等去重，并测试一键忽略预警
+        mockMvc.perform(post("/api/butler/patrol"))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/butler/alerts/" + firstAlertId + "/dismiss"))
+                .andExpect(status().isOk());
+
+        // 4. 拉取晚间一键收口复盘初稿
+        mockMvc.perform(get("/api/butler/evening-draft"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.draftProgressNote").isNotEmpty())
+                .andExpect(jsonPath("$.data.suggestedEnergy").isNumber());
+    }
 }
+
 
 
 

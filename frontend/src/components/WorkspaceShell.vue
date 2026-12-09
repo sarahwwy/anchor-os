@@ -95,6 +95,8 @@ const trendPoints = ref([])
 const lifeAlmanac = ref(null)
 const reminders = ref([])
 const personalReminders = ref([])
+const butlerBriefing = ref(null)
+const butlerPatrolling = ref(false)
 
 const reminderBadgeCount = computed(() => {
   const pendingPersonal = personalReminders.value.filter((r) => r.status !== 'DONE').length
@@ -297,15 +299,48 @@ function handleSetAccent(next) {
 
 // ==================== Data Fetching ====================
 async function refreshSummary() {
-  const [s, r] = await Promise.all([api.getSummary(), api.getReminders()])
+  const [s, r, b] = await Promise.all([api.getSummary(), api.getReminders(), api.getButlerBriefing()])
   summary.value = s
   reminders.value = r
+  butlerBriefing.value = b
 }
 
 async function refreshAlmanac(year) {
   try {
     lifeAlmanac.value = await api.getLifeAlmanac(year)
   } catch {}
+}
+
+async function handleButlerPatrol() {
+  butlerPatrolling.value = true
+  try {
+    await api.runButlerPatrol()
+    butlerBriefing.value = await api.getButlerBriefing()
+    message.success('管家已完成跨领域巡检')
+  } catch (err) {
+    message.error(err.message)
+  } finally {
+    butlerPatrolling.value = false
+  }
+}
+
+async function handleDismissButlerAlert(id) {
+  try {
+    await api.dismissButlerAlert(id)
+    butlerBriefing.value = await api.getButlerBriefing()
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleOpenEveningDraft(callback) {
+  try {
+    const draft = await api.getEveningDraft()
+    callback?.(draft)
+  } catch (err) {
+    message.error(err.message)
+    callback?.(null)
+  }
 }
 
 async function loadAll() {
@@ -315,6 +350,7 @@ async function loadAll() {
       summaryData,
       reminderData,
       personalRemData,
+      briefingData,
       goalData,
       taskData,
       milestoneData,
@@ -340,6 +376,7 @@ async function loadAll() {
       api.getSummary(),
       api.getReminders(),
       api.listPersonalReminders(),
+      api.getButlerBriefing(),
       api.getMainlineGoal(),
       api.listFocusTasks(),
       api.listMilestones(),
@@ -366,6 +403,7 @@ async function loadAll() {
     summary.value = summaryData
     reminders.value = reminderData
     personalReminders.value = personalRemData
+    butlerBriefing.value = briefingData
     goal.value = goalData
     tasks.value = taskData
     milestones.value = milestoneData
@@ -1490,11 +1528,17 @@ onBeforeUnmount(() => {
               :reminders="reminders"
               :personal-reminders="personalReminders"
               :medications="medications"
+              :butler-briefing="butlerBriefing"
+              :butler-patrolling="butlerPatrolling"
               :timer="timer"
               :loading="loading"
               @navigate="switchView"
               @open-goal-modal="openGoalModal"
               @open-reminder-drawer="openReminderDrawer"
+              @butler-patrol="handleButlerPatrol"
+              @dismiss-butler-alert="handleDismissButlerAlert"
+              @open-evening-draft="handleOpenEveningDraft"
+              @save-evening-review="handleSaveReview"
               @create-task="handleCreateTask"
               @toggle-task="handleToggleTask"
               @delete-task="handleDeleteTask"

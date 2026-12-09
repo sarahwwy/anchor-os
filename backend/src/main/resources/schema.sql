@@ -288,5 +288,19 @@ CREATE TABLE IF NOT EXISTS personal_reminders (
     updated_at TIMESTAMP NOT NULL
 );
 
+-- V3.0: 个人管家规则巡检预警记录
+CREATE TABLE IF NOT EXISTS butler_alerts (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    alert_key VARCHAR(120) NOT NULL UNIQUE,
+    level VARCHAR(16) NOT NULL DEFAULT 'INFO',
+    category VARCHAR(24) NOT NULL DEFAULT 'GENERAL',
+    title VARCHAR(160) NOT NULL,
+    detail VARCHAR(600),
+    action_domain VARCHAR(24),
+    dismissed BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP NOT NULL
+);
+
+
 
 

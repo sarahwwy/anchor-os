@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { NAlert, NButton, NCard, NCheckbox, NEmpty, NInput, NProgress, NTag } from 'naive-ui'
+import ButlerBriefingCard from './ButlerBriefingCard.vue'
 
 const props = defineProps({
   goal: { type: Object, required: true },
@@ -12,6 +13,8 @@ const props = defineProps({
   reminders: { type: Array, default: () => [] },
   personalReminders: { type: Array, default: () => [] },
   medications: { type: Array, default: () => [] },
+  butlerBriefing: { type: Object, default: null },
+  butlerPatrolling: { type: Boolean, default: false },
   timer: { type: Object, required: true },
   loading: { type: Boolean, default: false },
 })
@@ -20,6 +23,10 @@ const emit = defineEmits([
   'navigate',
   'open-goal-modal',
   'open-reminder-drawer',
+  'butler-patrol',
+  'dismiss-butler-alert',
+  'open-evening-draft',
+  'save-evening-review',
   'create-task',
   'toggle-task',
   'delete-task',
@@ -146,6 +153,17 @@ function handleThoughtKeydown(e) {
 
 <template>
   <div class="section-stack">
+    <!-- V3.0 个人管家今日简报 & 规则预警 & 晚间一键收口 -->
+    <ButlerBriefingCard
+      :briefing="butlerBriefing"
+      :patrolling="butlerPatrolling"
+      @patrol="emit('butler-patrol')"
+      @dismiss-alert="(id) => emit('dismiss-butler-alert', id)"
+      @navigate="(d) => emit('navigate', d)"
+      @open-evening-draft="(cb) => emit('open-evening-draft', cb)"
+      @save-evening-review="(p) => emit('save-evening-review', p)"
+    />
+
     <!-- 顶部唯一核心主线锚点横幅 -->
     <section class="panel-soft p-banner" aria-label="当前唯一核心主线">
       <div class="flex-between-start">
