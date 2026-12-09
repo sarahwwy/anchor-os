@@ -87,6 +87,12 @@ public class LedgerController {
         return ApiResponse.ok(ledgerService.updateCategory(id, req));
     }
 
+    @DeleteMapping("/categories/{id}")
+    public ApiResponse<Void> deleteCategory(@PathVariable Long id) {
+        ledgerService.deleteCategory(id);
+        return ApiResponse.ok(null);
+    }
+
     @GetMapping("/entries")
     public ApiResponse<Map<String, Object>> listEntries(
             @RequestParam(required = false) String month,

@@ -295,6 +295,23 @@ public class LedgerService {
         return cat;
     }
 
+    @Transactional
+    public void deleteCategory(Long id) {
+        LedgerCategory cat = categoryMapper.selectById(id);
+        if (cat == null) {
+            throw new ResourceNotFoundException("分类不存在: " + id);
+        }
+        if (Boolean.TRUE.equals(cat.getBuiltin())) {
+            throw new ConflictException("内置分类不可删除，可改为停用");
+        }
+        Long usedEntries = entryMapper.selectCount(
+                Wrappers.<LedgerEntry>lambdaQuery().eq(LedgerEntry::getCategoryId, id));
+        if (usedEntries != null && usedEntries > 0) {
+            throw new ConflictException("该分类已被记账流水使用，不能删除，请改为停用");
+        }
+        categoryMapper.deleteById(id);
+    }
+
     // ==================== 流水管理 ====================
 
     public Map<String, Object> listEntries(

@@ -372,6 +372,75 @@ function onDrillCategory({ month, categoryId }) {
   viewMode.value = 'entries'
   loadEntries()
 }
+
+// 分类管理弹窗 (V3.8 Stage A)
+const categoryModalOpen = ref(false)
+const catModalDir = ref('EXPENSE')
+const editingCatId = ref(null)
+const catForm = ref({ name: '', icon: '🏷️', direction: 'EXPENSE' })
+
+const filteredModalCategories = computed(() =>
+  categories.value.filter((c) => c.direction === catModalDir.value)
+)
+
+function openCategoryModal() {
+  editingCatId.value = null
+  catForm.value = { name: '', icon: '🏷️', direction: catModalDir.value }
+  categoryModalOpen.value = true
+}
+
+function editCategory(cat) {
+  editingCatId.value = cat.id
+  catModalDir.value = cat.direction
+  catForm.value = { name: cat.name, icon: cat.icon || '🏷️', direction: cat.direction }
+}
+
+async function saveCategory() {
+  if (!catForm.value.name.trim()) {
+    message.warning('请输入分类名称')
+    return
+  }
+  try {
+    if (editingCatId.value) {
+      await ledgerApi.updateCategory(editingCatId.value, {
+        name: catForm.value.name.trim(),
+        icon: catForm.value.icon.trim() || '🏷️',
+      })
+      message.success('分类已更新')
+    } else {
+      await ledgerApi.createCategory({
+        name: catForm.value.name.trim(),
+        icon: catForm.value.icon.trim() || '🏷️',
+        direction: catModalDir.value,
+      })
+      message.success('分类已创建')
+    }
+    editingCatId.value = null
+    catForm.value = { name: '', icon: '🏷️', direction: catModalDir.value }
+    await refreshAll()
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function toggleCatActive(cat, active) {
+  try {
+    await ledgerApi.updateCategory(cat.id, { active })
+    await refreshAll()
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function removeCategory(id) {
+  try {
+    await ledgerApi.deleteCategory(id)
+    message.success('分类已删除')
+    await refreshAll()
+  } catch (err) {
+    message.error(err.message)
+  }
+}
 </script>
 
 <template>
@@ -408,6 +477,7 @@ function onDrillCategory({ month, categoryId }) {
       </div>
       <div class="ledger-actions">
         <NButton size="small" @click="importModalOpen = true">导入微信账单</NButton>
+        <NButton size="small" @click="openCategoryModal">分类管理</NButton>
         <NButton size="small" @click="openAccountModal">账户管理</NButton>
         <NButton type="primary" size="small" @click="openCreateEntry('EXPENSE')">+ 记一笔</NButton>
       </div>
@@ -702,6 +772,53 @@ function onDrillCategory({ month, categoryId }) {
                 <NButton text size="tiny" type="error">删除</NButton>
               </template>
               确认删除该账户吗？（有流水时无法删除）
+            </NPopconfirm>
+          </div>
+        </div>
+      </div>
+    </NModal>
+
+    <!-- 分类管理弹窗 (V3.8 Stage A) -->
+    <NModal
+      v-model:show="categoryModalOpen"
+      preset="card"
+      title="收支分类管理"
+      style="width: 520px; max-width: 94vw"
+    >
+      <NTabs
+        v-model:value="catModalDir"
+        type="segment"
+        size="small"
+        style="width: 200px; margin-bottom: 12px"
+        @update:value="() => { editingCatId = null; catForm = { name: '', icon: '🏷️', direction: catModalDir } }"
+      >
+        <NTab name="EXPENSE">支出分类</NTab>
+        <NTab name="INCOME">收入分类</NTab>
+      </NTabs>
+
+      <div class="acc-form">
+        <NInput v-model:value="catForm.icon" placeholder="图标" size="small" style="width: 72px" maxlength="6" />
+        <NInput v-model:value="catForm.name" placeholder="分类名称（如：宠物、咖啡）" size="small" />
+        <NButton type="primary" size="small" @click="saveCategory">
+          {{ editingCatId ? '保存' : '新增' }}
+        </NButton>
+      </div>
+
+      <div class="acc-list" style="max-height: 340px; overflow-y: auto">
+        <div v-for="c in filteredModalCategories" :key="c.id" class="acc-item">
+          <div style="display: flex; align-items: center; gap: 8px">
+            <span style="font-size: 18px">{{ c.icon || '🏷️' }}</span>
+            <strong>{{ c.name }}</strong>
+            <NTag v-if="c.builtin" size="tiny" :bordered="false">内置</NTag>
+          </div>
+          <div class="acc-ops">
+            <NSwitch :value="c.active" size="small" @update:value="(v) => toggleCatActive(c, v)" />
+            <NButton text size="tiny" @click="editCategory(c)">编辑</NButton>
+            <NPopconfirm v-if="!c.builtin" @positive-click="removeCategory(c.id)">
+              <template #trigger>
+                <NButton text size="tiny" type="error">删除</NButton>
+              </template>
+              确认删除该分类吗？（已有流水时无法删除）
             </NPopconfirm>
           </div>
         </div>

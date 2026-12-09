@@ -35,6 +35,7 @@ const emit = defineEmits([
   'open-evening-draft',
   'save-evening-review',
   'open-notify-settings',
+  'open-rules-modal',
   'toggle-task',
   'create-task',
   'toggle-habit',
@@ -55,8 +56,10 @@ const scrollRef = ref(null)
 const quickTaskTitle = ref('')
 const fabMenuOpen = ref(false)
 
-// 月度收支概览
+// 月度收支概览 & 本周时间分布 (V3.8 Stage A)
 const monthlyLedger = ref({ totalIncome: 0, totalExpense: 0, balance: 0 })
+const focusStats = ref({ totalMinutes: 0, completedCount: 0, categoryStats: [] })
+const timeColors = { 工作: '#2b7ff7', 学习: '#f59e0b', 生活: '#0ea96e', 运动: '#ef4444', 创作: '#8b5cf6' }
 
 // 晚间收口弹窗
 const showEveningModal = ref(false)
@@ -172,11 +175,34 @@ function scrollToBottom() {
   })
 }
 
+const timeDonutSlices = computed(() => {
+  const list = focusStats.value?.categoryStats || []
+  const total = list.reduce((s, x) => s + Number(x.minutes || 0), 0)
+  if (!total) return []
+  const r = 34
+  const c = 2 * Math.PI * r
+  let off = 0
+  return list.map((item, idx) => {
+    const len = (Number(item.minutes || 0) / total) * c
+    const slice = {
+      ...item,
+      color: timeColors[item.category] || ['#2b7ff7', '#f59e0b', '#0ea96e', '#ef4444', '#8b5cf6'][idx % 5],
+      dasharray: `${len} ${c - len}`,
+      dashoffset: -off,
+    }
+    off += len
+    return slice
+  })
+})
+
 async function loadMonthlyLedger() {
   try {
     const now = new Date()
     const m = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
     monthlyLedger.value = await ledgerApi.monthlyReport(m)
+  } catch {}
+  try {
+    focusStats.value = await api.listFocusSessions('week')
   } catch {}
 }
 
@@ -294,6 +320,9 @@ function addQuickTask() {
         </NButton>
         <NButton size="small" quaternary :loading="butlerPatrolling" @click="emit('butler-patrol')">
           巡检
+        </NButton>
+        <NButton size="small" quaternary @click="emit('open-rules-modal')">
+          规则
         </NButton>
       </div>
     </div>
@@ -610,8 +639,57 @@ function addQuickTask() {
               @click="emit('toggle-habit', { habitId: h.id, date: todayDate })"
             >
               {{ h.days?.[h.days.length - 1] ? `✓ ${h.name}` : h.name }}
+              <span v-if="h.currentStreak >= 2" style="margin-left: 4px; opacity: 0.85; font-size: 11px">
+                🔥{{ h.currentStreak }}天
+              </span>
             </button>
           </div>
+        </div>
+
+        <!-- 4. 本周时间分布环形图 (V3.8 Stage A) -->
+        <div class="clean-card">
+          <div class="card-head">
+            <span class="card-title">本周时间分布</span>
+            <button type="button" class="card-link" @click="emit('open-module', 'board')">
+              番茄专注 ›
+            </button>
+          </div>
+          <div v-if="timeDonutSlices.length" class="goal-ring-row">
+            <svg width="84" height="84" viewBox="0 0 84 84" style="flex-shrink: 0">
+              <circle cx="42" cy="42" r="34" fill="none" stroke="var(--bg-subtle)" stroke-width="10" />
+              <circle
+                v-for="s in timeDonutSlices"
+                :key="s.category"
+                cx="42"
+                cy="42"
+                r="34"
+                fill="none"
+                :stroke="s.color"
+                stroke-width="10"
+                :stroke-dasharray="s.dasharray"
+                :stroke-dashoffset="s.dashoffset"
+                transform="rotate(-90 42 42)"
+              />
+              <text x="42" y="40" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">
+                {{ focusStats.totalMinutes }}
+              </text>
+              <text x="42" y="53" text-anchor="middle" font-size="9.5" fill="var(--ink-3)">分钟</text>
+            </svg>
+            <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px">
+              <div
+                v-for="s in timeDonutSlices.slice(0, 4)"
+                :key="s.category"
+                style="display: flex; justify-content: space-between; align-items: center; font-size: 12.5px"
+              >
+                <span style="display: inline-flex; align-items: center; gap: 6px">
+                  <span :style="{ width: '8px', height: '8px', borderRadius: '50%', background: s.color }"></span>
+                  {{ s.category }}
+                </span>
+                <span class="muted tnum">{{ s.minutes }}分 · {{ s.percent }}%</span>
+              </div>
+            </div>
+          </div>
+          <div v-else class="empty-tip">本周暂无番茄专注记录，点击「番茄专注 ›」开启一轮计时</div>
         </div>
       </div>
     </div>

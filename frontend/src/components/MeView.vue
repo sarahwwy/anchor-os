@@ -13,6 +13,7 @@ const emit = defineEmits([
   'toggle-theme',
   'set-accent',
   'open-notify-settings',
+  'open-rules-modal',
   'open-butler-chat',
   'open-module',
   'open-goal-modal',
@@ -99,6 +100,13 @@ function downloadBackup() {
           <div>
             <div class="me-row-title">🔔 外部定时推送（飞书 / 邮件）</div>
             <div class="me-row-desc">配置每日晨报定时推送渠道与测试发送</div>
+          </div>
+          <span class="me-arrow">›</span>
+        </button>
+        <button type="button" class="me-row clickable" @click="emit('open-rules-modal')">
+          <div>
+            <div class="me-row-title">⚙️ 管家巡检规则与执行日志</div>
+            <div class="me-row-desc">自由开关 14 类自动巡检规则、自定义阈值天数与查看巡检日志</div>
           </div>
           <span class="me-arrow">›</span>
         </button>

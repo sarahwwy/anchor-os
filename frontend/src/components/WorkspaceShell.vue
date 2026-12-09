@@ -29,6 +29,7 @@ import LifeView from './LifeView.vue'
 import ReviewView from './ReviewView.vue'
 import ReminderDrawer from './ReminderDrawer.vue'
 import NotificationSettingsModal from './NotificationSettingsModal.vue'
+import ButlerRulesModal from './ButlerRulesModal.vue'
 import ButlerChatDrawer from './ButlerChatDrawer.vue'
 
 const props = defineProps({
@@ -48,6 +49,7 @@ const viewTabs = ref({ health: '', finance: '', life: '', review: '' })
 const sidebarCollapsed = ref(false)
 const showReminderDrawer = ref(false)
 const showNotifyModal = ref(false)
+const showRulesModal = ref(false)
 const showButlerChat = ref(false)
 const reminderDrawerRef = ref(null)
 const isMobile = ref(false)
@@ -1595,6 +1597,7 @@ onBeforeUnmount(() => {
               @open-evening-draft="handleOpenEveningDraft"
               @save-evening-review="handleSaveReview"
               @open-notify-settings="showNotifyModal = true"
+              @open-rules-modal="showRulesModal = true"
               @create-task="handleCreateTask"
               @toggle-task="handleToggleTask"
               @toggle-habit="handleToggleHabit"
@@ -1627,6 +1630,7 @@ onBeforeUnmount(() => {
               @toggle-theme="handleToggleTheme"
               @set-accent="handleSetAccent"
               @open-notify-settings="showNotifyModal = true"
+              @open-rules-modal="showRulesModal = true"
               @open-butler-chat="showButlerChat = true"
               @open-module="openModule"
               @open-goal-modal="openGoalModal"
@@ -1985,6 +1989,9 @@ onBeforeUnmount(() => {
 
     <!-- 外部主动推送通道设置弹窗 (V3.1: 飞书 + 邮件) -->
     <NotificationSettingsModal v-model:show="showNotifyModal" />
+
+    <!-- 管家巡检规则与执行日志弹窗 (V3.8 Stage A) -->
+    <ButlerRulesModal v-model:show="showRulesModal" @patrolled="refreshSummary" />
 
     <!-- 一句话 AI 个人管家对话抽屉 (V3.3) -->
     <ButlerChatDrawer

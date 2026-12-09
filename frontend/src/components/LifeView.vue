@@ -502,6 +502,51 @@ function submitPerson() {
         </NCard>
       </div>
 
+      <!-- V3.8 Stage A: 习惯打卡激励卡片（连续天数 / 累计打卡 / 最长连续） -->
+      <div v-if="habits.length" class="grid-2" style="gap: 12px">
+        <NCard
+          v-for="h in habits"
+          :key="`streak-${h.id}`"
+          :bordered="true"
+          content-style="padding: 16px 18px; display: flex; flex-direction: column; gap: 12px;"
+        >
+          <div class="flex-between" style="align-items: flex-start; gap: 8px">
+            <div>
+              <div class="flex-row" style="gap: 6px">
+                <strong style="font-size: 15px">{{ h.name }}</strong>
+                <NTag size="tiny" type="success" :bordered="false">{{ h.tag }}</NTag>
+              </div>
+              <div class="muted" style="font-size: 12px; margin-top: 3px">
+                本周已完成 {{ h.days.filter(Boolean).length }}/{{ dates.length }} 天
+              </div>
+            </div>
+            <NTag size="small" type="success" round class="tnum" style="font-weight: 700">
+              连续 {{ h.currentStreak || 0 }} 天
+            </NTag>
+          </div>
+          <div class="flex-between" style="align-items: flex-end">
+            <div class="flex-row" style="gap: 22px">
+              <div>
+                <div class="tnum" style="font-size: 18px; font-weight: 700">{{ h.totalCheckins || 0 }}</div>
+                <div class="muted" style="font-size: 11.5px">累计打卡</div>
+              </div>
+              <div>
+                <div class="tnum" style="font-size: 18px; font-weight: 700">{{ h.longestStreak || 0 }}</div>
+                <div class="muted" style="font-size: 11.5px">最长连续</div>
+              </div>
+            </div>
+            <NButton
+              size="small"
+              :type="h.days?.[h.days.length - 1] ? 'default' : 'primary'"
+              :secondary="Boolean(h.days?.[h.days.length - 1])"
+              @click="emit('toggle-habit', { habitId: h.id, date: dates[dates.length - 1] })"
+            >
+              {{ h.days?.[h.days.length - 1] ? '✓ 今日已打卡' : '今日打卡' }}
+            </NButton>
+          </div>
+        </NCard>
+      </div>
+
       <NCard :bordered="true" content-style="padding: 20px;">
         <div class="flex-between" style="margin-bottom: 16px">
           <div>

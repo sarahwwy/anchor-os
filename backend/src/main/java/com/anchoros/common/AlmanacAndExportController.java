@@ -1,5 +1,6 @@
 package com.anchoros.common;
 
+import com.anchoros.butler.ButlerRuleConfigMapper;
 import com.anchoros.finance.AssetSnapshot;
 import com.anchoros.finance.AssetSnapshotMapper;
 import com.anchoros.finance.RecurringSubscription;
@@ -70,6 +71,8 @@ public class AlmanacAndExportController {
     private final LedgerCategoryMapper ledgerCategoryMapper;
     private final LedgerBudgetMapper ledgerBudgetMapper;
     private final LedgerImportRuleMapper ledgerImportRuleMapper;
+    private final FocusSessionMapper focusSessionMapper;
+    private final ButlerRuleConfigMapper butlerRuleConfigMapper;
 
     public AlmanacAndExportController(
             MainlineGoalMapper goalMapper,
@@ -103,7 +106,9 @@ public class AlmanacAndExportController {
             LedgerAccountMapper ledgerAccountMapper,
             LedgerCategoryMapper ledgerCategoryMapper,
             LedgerBudgetMapper ledgerBudgetMapper,
-            LedgerImportRuleMapper ledgerImportRuleMapper
+            LedgerImportRuleMapper ledgerImportRuleMapper,
+            FocusSessionMapper focusSessionMapper,
+            ButlerRuleConfigMapper butlerRuleConfigMapper
     ) {
         this.goalMapper = goalMapper;
         this.taskMapper = taskMapper;
@@ -137,6 +142,8 @@ public class AlmanacAndExportController {
         this.ledgerCategoryMapper = ledgerCategoryMapper;
         this.ledgerBudgetMapper = ledgerBudgetMapper;
         this.ledgerImportRuleMapper = ledgerImportRuleMapper;
+        this.focusSessionMapper = focusSessionMapper;
+        this.butlerRuleConfigMapper = butlerRuleConfigMapper;
     }
 
     public record ReminderItem(
@@ -435,6 +442,8 @@ public class AlmanacAndExportController {
         backup.put("medicationStockLogs", medStockLogMapper.selectList(null));
         backup.put("indicatorDefinitions", indicatorDefMapper.selectList(null));
         backup.put("healthIndicators", indicatorMapper.selectList(null));
+        backup.put("focusSessions", focusSessionMapper.selectList(null));
+        backup.put("butlerRuleConfigs", butlerRuleConfigMapper.selectList(null));
 
         String filename = "anchor-os-backup-" + LocalDate.now() + ".json";
         return ResponseEntity.ok()

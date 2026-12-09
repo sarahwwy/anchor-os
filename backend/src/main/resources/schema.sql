@@ -496,6 +496,44 @@ CREATE INDEX IF NOT EXISTS idx_hi_date ON health_indicators (measure_date);
 CREATE INDEX IF NOT EXISTS idx_hi_record ON health_indicators (record_id);
 CREATE INDEX IF NOT EXISTS idx_hi_case ON health_indicators (case_id);
 
+-- V3.8 Stage A: 番茄专注记录与时间分布、管家巡检规则配置与执行日志
+CREATE TABLE IF NOT EXISTS focus_sessions (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    task_id BIGINT NULL,
+    task_label VARCHAR(120) NOT NULL,
+    category VARCHAR(40) NOT NULL DEFAULT '工作',
+    planned_minutes INT NOT NULL DEFAULT 25,
+    actual_minutes INT NOT NULL DEFAULT 25,
+    completed BOOLEAN NOT NULL DEFAULT TRUE,
+    session_date DATE NOT NULL,
+    note VARCHAR(300),
+    created_at TIMESTAMP NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_focus_sessions_date ON focus_sessions (session_date);
+
+CREATE TABLE IF NOT EXISTS butler_rule_configs (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    rule_key VARCHAR(64) NOT NULL UNIQUE,
+    rule_name VARCHAR(100) NOT NULL,
+    category VARCHAR(32) NOT NULL,
+    description VARCHAR(300),
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    threshold_value DOUBLE NULL,
+    unit VARCHAR(24) NULL,
+    days_window INT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS butler_rule_logs (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    trigger_source VARCHAR(32) NOT NULL DEFAULT 'MANUAL',
+    rules_checked INT NOT NULL DEFAULT 0,
+    active_alerts INT NOT NULL DEFAULT 0,
+    summary VARCHAR(500),
+    executed_at TIMESTAMP NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_butler_rule_logs_time ON butler_rule_logs (executed_at);
+
 
 
 

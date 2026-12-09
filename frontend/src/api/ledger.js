@@ -40,6 +40,17 @@ export const ledgerApi = {
       body: JSON.stringify(data),
     })
   },
+  updateCategory(id, data) {
+    return request(`/api/ledger/categories/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    })
+  },
+  deleteCategory(id) {
+    return request(`/api/ledger/categories/${id}`, {
+      method: 'DELETE',
+    })
+  },
 
   // 流水
   listEntries(params = {}) {

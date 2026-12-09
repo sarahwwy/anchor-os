@@ -25,7 +25,10 @@ public class LifeService {
             Long id,
             String name,
             String tag,
-            List<Boolean> days
+            List<Boolean> days,
+            int currentStreak,
+            int longestStreak,
+            int totalCheckins
     ) {}
 
     public record HabitMatrix(
@@ -49,11 +52,8 @@ public class LifeService {
                         .orderByAsc(Habit::getSortOrder)
                         .orderByAsc(Habit::getId)
         );
-        Map<Long, Set<LocalDate>> checkMap = checkinMapper.selectList(
-                        Wrappers.<HabitCheckin>lambdaQuery()
-                                .ge(HabitCheckin::getCheckinDate, start)
-                                .le(HabitCheckin::getCheckinDate, today)
-                )
+        // 拉取全量打卡日期用于计算当前连续、最长连续与累计打卡次数
+        Map<Long, Set<LocalDate>> allCheckMap = checkinMapper.selectList(null)
                 .stream()
                 .collect(Collectors.groupingBy(
                         HabitCheckin::getHabitId,
@@ -62,13 +62,45 @@ public class LifeService {
 
         List<HabitRow> rows = habits.stream()
                 .map(h -> {
-                    Set<LocalDate> doneSet = checkMap.getOrDefault(h.getId(), Set.of());
+                    Set<LocalDate> doneSet = allCheckMap.getOrDefault(h.getId(), Set.of());
                     List<Boolean> flags = dates.stream().map(doneSet::contains).toList();
-                    return new HabitRow(h.getId(), h.getName(), h.getTag(), flags);
+                    int currentStreak = computeCurrentStreak(doneSet, today);
+                    int longestStreak = computeLongestStreak(doneSet);
+                    return new HabitRow(
+                            h.getId(), h.getName(), h.getTag(), flags,
+                            currentStreak, longestStreak, doneSet.size()
+                    );
                 })
                 .toList();
 
         return new HabitMatrix(dates, rows);
+    }
+
+    private static int computeCurrentStreak(Set<LocalDate> doneSet, LocalDate today) {
+        if (doneSet.isEmpty()) return 0;
+        LocalDate cursor = doneSet.contains(today) ? today : today.minusDays(1);
+        int streak = 0;
+        while (doneSet.contains(cursor)) {
+            streak++;
+            cursor = cursor.minusDays(1);
+        }
+        return streak;
+    }
+
+    private static int computeLongestStreak(Set<LocalDate> doneSet) {
+        if (doneSet.isEmpty()) return 0;
+        List<LocalDate> sorted = doneSet.stream().sorted().toList();
+        int longest = 1;
+        int cur = 1;
+        for (int i = 1; i < sorted.size(); i++) {
+            if (sorted.get(i - 1).plusDays(1).equals(sorted.get(i))) {
+                cur++;
+                if (cur > longest) longest = cur;
+            } else {
+                cur = 1;
+            }
+        }
+        return longest;
     }
 
     @Transactional

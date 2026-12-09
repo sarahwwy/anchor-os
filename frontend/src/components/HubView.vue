@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { NAlert, NButton, NCard, NCheckbox, NEmpty, NInput, NProgress, NTag } from 'naive-ui'
 import ButlerBriefingCard from './ButlerBriefingCard.vue'
+import FocusStatsPanel from './FocusStatsPanel.vue'
 
 const props = defineProps({
   goal: { type: Object, required: true },
@@ -154,6 +155,9 @@ function handleThoughtKeydown(e) {
 
 <template>
   <div class="section-stack">
+    <!-- V3.8 Stage A: 自定义番茄钟与专注时间分布统计 -->
+    <FocusStatsPanel :tasks="tasks" />
+
     <!-- V3.0 个人管家今日简报 & 规则预警 & 晚间一键收口 -->
     <ButlerBriefingCard
       :briefing="butlerBriefing"

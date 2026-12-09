@@ -38,4 +38,22 @@ public class ButlerController {
     public ApiResponse<ButlerService.EveningDraft> getEveningDraft() {
         return ApiResponse.ok(butlerService.buildEveningDraft());
     }
+
+    @GetMapping("/rules")
+    public ApiResponse<List<ButlerRuleConfig>> listRules() {
+        return ApiResponse.ok(butlerService.listRuleConfigs());
+    }
+
+    @PutMapping("/rules/{ruleKey}")
+    public ApiResponse<ButlerRuleConfig> updateRule(
+            @PathVariable String ruleKey,
+            @RequestBody ButlerService.UpdateRuleConfigRequest request
+    ) {
+        return ApiResponse.ok(butlerService.updateRuleConfig(ruleKey, request));
+    }
+
+    @GetMapping("/rule-logs")
+    public ApiResponse<List<ButlerRuleLog>> listRuleLogs() {
+        return ApiResponse.ok(butlerService.listRuleLogs());
+    }
 }

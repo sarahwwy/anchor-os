@@ -15,9 +15,11 @@ import java.util.List;
 public class MainlineController {
 
     private final MainlineService mainlineService;
+    private final FocusSessionService focusSessionService;
 
-    public MainlineController(MainlineService mainlineService) {
+    public MainlineController(MainlineService mainlineService, FocusSessionService focusSessionService) {
         this.mainlineService = mainlineService;
+        this.focusSessionService = focusSessionService;
     }
 
     public record UpdateGoalRequest(
@@ -131,5 +133,27 @@ public class MainlineController {
     @PostMapping("/milestones/steps/{stepId}/push-today")
     public ApiResponse<FocusTask> pushStepToToday(@PathVariable Long stepId) {
         return ApiResponse.ok(mainlineService.pushStepToToday(stepId));
+    }
+
+    // ==================== 番茄专注记录与时间统计 ====================
+
+    @GetMapping("/focus-sessions")
+    public ApiResponse<FocusSessionService.FocusStatsResponse> listFocusSessions(
+            @RequestParam(defaultValue = "week") String range
+    ) {
+        return ApiResponse.ok(focusSessionService.getStats(range));
+    }
+
+    @PostMapping("/focus-sessions")
+    public ApiResponse<FocusSession> createFocusSession(
+            @RequestBody FocusSessionService.CreateSessionRequest request
+    ) {
+        return ApiResponse.ok(focusSessionService.createSession(request));
+    }
+
+    @DeleteMapping("/focus-sessions/{id}")
+    public ApiResponse<Void> deleteFocusSession(@PathVariable Long id) {
+        focusSessionService.deleteSession(id);
+        return ApiResponse.ok();
     }
 }

@@ -624,6 +624,34 @@ export const api = {
       body: JSON.stringify({ type, payload }),
     })
   },
+
+  // V3.8 Stage A: 番茄专注记录与时间分布、管家巡检规则配置与执行日志
+  listFocusSessions(range = 'week') {
+    return request(`/api/mainline/focus-sessions?range=${encodeURIComponent(range)}`)
+  },
+  createFocusSession(data) {
+    return request('/api/mainline/focus-sessions', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+  deleteFocusSession(id) {
+    return request(`/api/mainline/focus-sessions/${id}`, {
+      method: 'DELETE',
+    })
+  },
+  listButlerRules() {
+    return request('/api/butler/rules')
+  },
+  updateButlerRule(ruleKey, data) {
+    return request(`/api/butler/rules/${encodeURIComponent(ruleKey)}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    })
+  },
+  listButlerRuleLogs() {
+    return request('/api/butler/rule-logs')
+  },
 }
 
 
