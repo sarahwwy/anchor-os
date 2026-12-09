@@ -56,6 +56,8 @@ public class AlmanacAndExportController {
     private final AssetSnapshotMapper snapshotMapper;
     private final RecurringSubscriptionMapper subscriptionMapper;
     private final PersonalReminderMapper personalReminderMapper;
+    private final PersonalDocumentMapper documentMapper;
+    private final ImportantPersonMapper personMapper;
     private final DailyReviewMapper reviewMapper;
 
     public AlmanacAndExportController(
@@ -80,6 +82,8 @@ public class AlmanacAndExportController {
             AssetSnapshotMapper snapshotMapper,
             RecurringSubscriptionMapper subscriptionMapper,
             PersonalReminderMapper personalReminderMapper,
+            PersonalDocumentMapper documentMapper,
+            ImportantPersonMapper personMapper,
             DailyReviewMapper reviewMapper
     ) {
         this.goalMapper = goalMapper;
@@ -103,6 +107,8 @@ public class AlmanacAndExportController {
         this.snapshotMapper = snapshotMapper;
         this.subscriptionMapper = subscriptionMapper;
         this.personalReminderMapper = personalReminderMapper;
+        this.documentMapper = documentMapper;
+        this.personMapper = personMapper;
         this.reviewMapper = reviewMapper;
     }
 
@@ -312,6 +318,30 @@ public class AlmanacAndExportController {
             list.add(new ReminderItem("SUBSCRIPTION", "finance", "订阅续费：" + s.getName() + " (¥" + s.getAmount() + ")", s.getNextBillingDate(), days, "财务订阅"));
         }
 
+        // 5. 重要证件 / 合同 / 保单到期提醒
+        List<PersonalDocument> docs = documentMapper.selectList(
+                new LambdaQueryWrapper<PersonalDocument>().isNotNull(PersonalDocument::getExpiryDate)
+        );
+        for (PersonalDocument d : docs) {
+            long days = ChronoUnit.DAYS.between(today, d.getExpiryDate());
+            int lead = d.getRemindDaysBefore() != null && d.getRemindDaysBefore() > 0 ? d.getRemindDaysBefore() : 60;
+            if (days <= lead) {
+                list.add(new ReminderItem("DOCUMENT", "finance", "证件/合同到期：" + d.getTitle(), d.getExpiryDate(), days, "证件保单"));
+            }
+        }
+
+        // 6. 重要人脉 30 天内生日提醒
+        List<ImportantPerson> people = personMapper.selectList(null);
+        for (ImportantPerson p : people) {
+            LocalDate nextBday = LifeArchiveService.nextBirthdayDate(p.getBirthday(), today);
+            if (nextBday != null) {
+                long days = ChronoUnit.DAYS.between(today, nextBday);
+                if (days <= 30) {
+                    list.add(new ReminderItem("BIRTHDAY", "life", p.getName() + " 的生日", nextBday, days, "重要人脉"));
+                }
+            }
+        }
+
         list.sort(Comparator.comparingLong(ReminderItem::daysLeft));
         return ApiResponse.ok(list);
     }
@@ -320,7 +350,7 @@ public class AlmanacAndExportController {
     public ResponseEntity<Map<String, Object>> exportBackup() {
         Map<String, Object> backup = new LinkedHashMap<>();
         backup.put("app", "AnchorOS Personal Life OS");
-        backup.put("version", "V2.6");
+        backup.put("version", "V3.2");
         backup.put("exportedAt", Instant.now().toString());
         backup.put("mainlineGoals", goalMapper.selectList(null));
         backup.put("focusTasks", taskMapper.selectList(null));
@@ -342,6 +372,8 @@ public class AlmanacAndExportController {
         backup.put("travelTrips", tripMapper.selectList(null));
         backup.put("assetSnapshots", snapshotMapper.selectList(null));
         backup.put("recurringSubscriptions", subscriptionMapper.selectList(null));
+        backup.put("personalDocuments", documentMapper.selectList(null));
+        backup.put("importantPeople", personMapper.selectList(null));
         backup.put("personalReminders", personalReminderMapper.selectList(null));
         backup.put("dailyReviews", reviewMapper.selectList(null));
 

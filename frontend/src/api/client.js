@@ -554,7 +554,55 @@ export const api = {
   listNotificationLogs() {
     return request('/api/butler/notifications/logs')
   },
+
+  // V3.2: 生活档案补全（证件/合同/保单到期管家 & 重要人脉备忘）
+  listPersonalDocuments() {
+    return request('/api/life/documents')
+  },
+  createPersonalDocument(data) {
+    return request('/api/life/documents', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+  updatePersonalDocument(id, data) {
+    return request(`/api/life/documents/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    })
+  },
+  deletePersonalDocument(id) {
+    return request(`/api/life/documents/${id}`, {
+      method: 'DELETE',
+    })
+  },
+  listImportantPeople() {
+    return request('/api/life/people')
+  },
+  createImportantPerson(data) {
+    return request('/api/life/people', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+  updateImportantPerson(id, data) {
+    return request(`/api/life/people/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    })
+  },
+  markPersonContacted(id) {
+    return request(`/api/life/people/${id}/contacted`, {
+      method: 'POST',
+    })
+  },
+  deleteImportantPerson(id) {
+    return request(`/api/life/people/${id}`, {
+      method: 'DELETE',
+    })
+  },
 }
+
 
 
 

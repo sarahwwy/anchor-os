@@ -20,6 +20,7 @@ const props = defineProps({
   habitMatrix: { type: Object, required: true },
   mediaItems: { type: Array, default: () => [] },
   travelTrips: { type: Array, default: () => [] },
+  importantPeople: { type: Array, default: () => [] },
 })
 
 const emit = defineEmits([
@@ -32,6 +33,10 @@ const emit = defineEmits([
   'create-trip',
   'update-trip',
   'delete-trip',
+  'create-person',
+  'update-person',
+  'mark-contacted',
+  'delete-person',
 ])
 
 const message = useMessage()
@@ -330,16 +335,125 @@ function submitTrip() {
   }
   showTripModal.value = false
 }
+
+// ==================== Tab 4: 重要人脉与亲友备忘 (V3.2) ====================
+const relationOptions = [
+  { value: 'FAMILY', label: '家人' },
+  { value: 'FRIEND', label: '挚友 / 朋友' },
+  { value: 'DOCTOR', label: '常看医生' },
+  { value: 'COLLEAGUE', label: '同事 / 导师' },
+  { value: 'OTHER', label: '其他重要人脉' },
+]
+
+function relationLabel(r) {
+  return relationOptions.find((x) => x.value === r)?.label || r
+}
+
+function relationTagType(r) {
+  return { FAMILY: 'error', FRIEND: 'success', DOCTOR: 'info', COLLEAGUE: 'warning' }[r] || 'default'
+}
+
+function daysSinceDate(isoDate) {
+  if (!isoDate) return null
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const [y, m, d] = String(isoDate).split('-').map(Number)
+  if (!y || !m || !d) return null
+  return Math.round((today - new Date(y, m - 1, d)) / (1000 * 60 * 60 * 24))
+}
+
+function daysUntilBirthday(bday) {
+  if (!bday) return null
+  const m = String(bday).trim().match(/(?:\d{4}-)?(\d{2})-(\d{2})/)
+  if (!m) return null
+  const month = Number(m[1])
+  const day = Number(m[2])
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  let next = new Date(today.getFullYear(), month - 1, day)
+  if (next < today) {
+    next = new Date(today.getFullYear() + 1, month - 1, day)
+  }
+  return Math.round((next - today) / (1000 * 60 * 60 * 24))
+}
+
+const showPersonModal = ref(false)
+const editingPersonId = ref(null)
+const personForm = ref({
+  name: '',
+  relationship: 'FRIEND',
+  birthday: '',
+  phone: '',
+  preferences: '',
+  lastContactDate: '',
+  contactIntervalDays: 30,
+  giftNotes: '',
+  notes: '',
+})
+
+function openCreatePerson() {
+  editingPersonId.value = null
+  personForm.value = {
+    name: '',
+    relationship: 'FAMILY',
+    birthday: '',
+    phone: '',
+    preferences: '',
+    lastContactDate: new Date().toISOString().slice(0, 10),
+    contactIntervalDays: 14,
+    giftNotes: '',
+    notes: '',
+  }
+  showPersonModal.value = true
+}
+
+function openEditPerson(p) {
+  editingPersonId.value = p.id
+  personForm.value = {
+    name: p.name || '',
+    relationship: p.relationship || 'FRIEND',
+    birthday: p.birthday || '',
+    phone: p.phone || '',
+    preferences: p.preferences || '',
+    lastContactDate: p.lastContactDate || '',
+    contactIntervalDays: p.contactIntervalDays ?? null,
+    giftNotes: p.giftNotes || '',
+    notes: p.notes || '',
+  }
+  showPersonModal.value = true
+}
+
+function submitPerson() {
+  if (!personForm.value.name.trim()) return
+  const payload = {
+    name: personForm.value.name.trim(),
+    relationship: personForm.value.relationship,
+    birthday: personForm.value.birthday.trim(),
+    phone: personForm.value.phone.trim(),
+    preferences: personForm.value.preferences.trim(),
+    lastContactDate: personForm.value.lastContactDate || null,
+    contactIntervalDays: personForm.value.contactIntervalDays ? Number(personForm.value.contactIntervalDays) : null,
+    giftNotes: personForm.value.giftNotes.trim(),
+    notes: personForm.value.notes.trim(),
+  }
+  if (editingPersonId.value) {
+    emit('update-person', { id: editingPersonId.value, ...payload })
+  } else {
+    emit('create-person', payload)
+  }
+  showPersonModal.value = false
+}
 </script>
 
 <template>
   <div class="section-stack">
-    <!-- 顶部域内 3 标签切换 -->
+    <!-- 顶部域内 4 标签切换 -->
     <div class="flex-between" style="flex-wrap: wrap; gap: 10px">
-      <NTabs v-model:value="activeTab" type="segment" size="small" style="width: 440px; max-width: 100%">
+      <NTabs v-model:value="activeTab" type="segment" size="small" style="width: 560px; max-width: 100%">
         <NTab name="habits">生活节律 ({{ habits.length }})</NTab>
         <NTab name="media">书影音馆 ({{ mediaItems.length }})</NTab>
         <NTab name="trips">旅行足迹 ({{ travelTrips.length }})</NTab>
+        <NTab name="people">重要人脉 ({{ importantPeople.length }})</NTab>
       </NTabs>
 
       <div class="flex-row" style="gap: 8px">
@@ -348,6 +462,9 @@ function submitTrip() {
         </NButton>
         <NButton v-if="activeTab === 'trips'" type="primary" size="small" @click="openCreateTrip">
           + 新建旅行计划
+        </NButton>
+        <NButton v-if="activeTab === 'people'" type="primary" size="small" @click="openCreatePerson">
+          + 添加重要人脉
         </NButton>
       </div>
     </div>
@@ -558,7 +675,7 @@ function submitTrip() {
     </template>
 
     <!-- ==================== Tab 3: 旅行足迹与计划 ==================== -->
-    <template v-else>
+    <template v-else-if="activeTab === 'trips'">
       <div class="grid-3">
         <NCard :bordered="true" content-style="padding: 16px 18px;">
           <div class="muted" style="font-size: 12.5px">已打卡目的地</div>
@@ -650,6 +767,65 @@ function submitTrip() {
                 style="width: 72px; height: 72px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line)"
               />
             </a>
+          </div>
+        </NCard>
+      </div>
+    </template>
+
+    <!-- ==================== Tab 4: 重要人脉与亲友备忘 (V3.2) ==================== -->
+    <template v-else>
+      <NCard v-if="importantPeople.length === 0">
+        <NEmpty description="暂无重要人脉备忘，记下家人、挚友、常看医生的生日与喜好，让管家温和提醒你问候" />
+      </NCard>
+      <div v-else class="grid-2">
+        <NCard v-for="p in importantPeople" :key="p.id" :bordered="true" content-style="padding: 18px 20px;">
+          <div class="flex-between-start" style="margin-bottom: 10px; gap: 8px">
+            <div>
+              <div class="flex-row" style="gap: 6px; flex-wrap: wrap; margin-bottom: 4px">
+                <strong style="font-size: 15.5px">{{ p.name }}</strong>
+                <NTag size="small" :type="relationTagType(p.relationship)" :bordered="false">
+                  {{ relationLabel(p.relationship) }}
+                </NTag>
+                <NTag
+                  v-if="daysUntilBirthday(p.birthday) !== null && daysUntilBirthday(p.birthday) <= 30"
+                  size="small"
+                  :type="daysUntilBirthday(p.birthday) <= 7 ? 'warning' : 'info'"
+                  :bordered="false"
+                  class="tnum"
+                >
+                  🎂 {{ daysUntilBirthday(p.birthday) === 0 ? '今天生日' : `${daysUntilBirthday(p.birthday)}天后生日` }}
+                </NTag>
+              </div>
+              <div class="muted tnum" style="font-size: 12px; display: flex; gap: 10px; flex-wrap: wrap">
+                <span v-if="p.birthday">生日：{{ p.birthday }}</span>
+                <span v-if="p.phone">联系：{{ p.phone }}</span>
+              </div>
+            </div>
+
+            <div class="flex-row" style="gap: 4px; flex-shrink: 0">
+              <NButton size="tiny" type="primary" secondary @click="emit('mark-contacted', p.id)">
+                今天已联系 ✓
+              </NButton>
+              <NButton size="tiny" @click="openEditPerson(p)">编辑</NButton>
+              <NButton size="tiny" quaternary type="error" @click="emit('delete-person', p.id)">删除</NButton>
+            </div>
+          </div>
+
+          <div style="display: flex; flex-direction: column; gap: 6px; font-size: 13px">
+            <div v-if="p.preferences">
+              <span class="muted">喜好习惯：</span><span>{{ p.preferences }}</span>
+            </div>
+            <div v-if="p.giftNotes">
+              <span class="muted">送礼灵感：</span><span>{{ p.giftNotes }}</span>
+            </div>
+            <div v-if="p.notes" class="secondary">{{ p.notes }}</div>
+            <div class="muted tnum" style="font-size: 12px; padding-top: 4px; border-top: 1px solid var(--line)">
+              <span v-if="p.lastContactDate">
+                最近联系：{{ p.lastContactDate }}（{{ daysSinceDate(p.lastContactDate) === 0 ? '今天' : `${daysSinceDate(p.lastContactDate)}天前` }}）
+              </span>
+              <span v-else>尚未记录联系时间</span>
+              <span v-if="p.contactIntervalDays"> · 建议每 {{ p.contactIntervalDays }} 天问候一次</span>
+            </div>
           </div>
         </NCard>
       </div>
@@ -802,6 +978,69 @@ function submitTrip() {
         <div class="modal-actions">
           <NButton @click="showTripModal = false">取消</NButton>
           <NButton type="primary" :disabled="!tripForm.destination.trim()" @click="submitTrip">保存旅行</NButton>
+        </div>
+      </div>
+    </NModal>
+
+    <!-- 弹窗 3：新增 / 编辑重要人脉 (V3.2) -->
+    <NModal
+      v-model:show="showPersonModal"
+      preset="card"
+      :title="editingPersonId ? '编辑重要人脉档案' : '添加重要人脉 / 亲友备忘'"
+      style="width: min(560px, 94vw)"
+    >
+      <div style="display: flex; flex-direction: column; gap: 12px">
+        <div class="grid-2">
+          <div>
+            <label class="field-label">姓名 / 称呼 *</label>
+            <NInput v-model:value="personForm.name" placeholder="例如：妈妈 / 林嘉 / 陈明医师" />
+          </div>
+          <div>
+            <label class="field-label">关系</label>
+            <NSelect v-model:value="personForm.relationship" :options="relationOptions" />
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <label class="field-label">生日（MM-DD 或 YYYY-MM-DD）</label>
+            <NInput v-model:value="personForm.birthday" placeholder="例如：08-19 或 1968-05-12" />
+          </div>
+          <div>
+            <label class="field-label">电话 / 联系方式</label>
+            <NInput v-model:value="personForm.phone" placeholder="手机号或科室坐诊时间" />
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <label class="field-label">最近联系日期</label>
+            <input v-model="personForm.lastContactDate" type="date" class="field" />
+          </div>
+          <div>
+            <label class="field-label">联系周期提醒（每隔多少天）</label>
+            <NInputNumber v-model:value="personForm.contactIntervalDays" :min="1" :max="365" placeholder="留空不提醒" style="width: 100%" />
+          </div>
+        </div>
+
+        <div>
+          <label class="field-label">TA 的喜好 / 禁忌 / 习惯</label>
+          <NInput v-model:value="personForm.preferences" placeholder="喜欢喝什么茶、不吃辣、爱看什么书..." />
+        </div>
+
+        <div>
+          <label class="field-label">送礼灵感备忘</label>
+          <NInput v-model:value="personForm.giftNotes" placeholder="平时聊天记下的心愿单或合适礼物" />
+        </div>
+
+        <div>
+          <label class="field-label">其他备注</label>
+          <NInput v-model:value="personForm.notes" type="textarea" :rows="2" placeholder="约定、近况或重要事项..." />
+        </div>
+
+        <div class="modal-actions">
+          <NButton @click="showPersonModal = false">取消</NButton>
+          <NButton type="primary" :disabled="!personForm.name.trim()" @click="submitPerson">保存人脉</NButton>
         </div>
       </div>
     </NModal>

@@ -91,6 +91,8 @@ const mediaItems = ref([])
 const travelTrips = ref([])
 const assetSnapshots = ref([])
 const subscriptions = ref([])
+const personalDocuments = ref([])
+const importantPeople = ref([])
 const todayReview = ref(null)
 const recentReviews = ref([])
 const trendPoints = ref([])
@@ -370,6 +372,8 @@ async function loadAll() {
       tripData,
       snapshotData,
       subData,
+      docData,
+      peopleData,
       todayRevData,
       recentRevData,
       trendData,
@@ -396,6 +400,8 @@ async function loadAll() {
       api.listTravelTrips(),
       api.listAssetSnapshots(),
       api.listSubscriptions(),
+      api.listPersonalDocuments(),
+      api.listImportantPeople(),
       api.getReviewByDate(),
       api.listReviews(),
       api.getReviewTrend(14),
@@ -423,6 +429,8 @@ async function loadAll() {
     travelTrips.value = tripData
     assetSnapshots.value = snapshotData
     subscriptions.value = subData
+    personalDocuments.value = docData
+    importantPeople.value = peopleData
     todayReview.value = todayRevData
     recentReviews.value = recentRevData
     trendPoints.value = trendData
@@ -1206,6 +1214,84 @@ async function handleDeleteSubscription(id) {
   }
 }
 
+// ==================== V3.2 Documents & Important People Handlers ====================
+async function handleCreateDocument(payload) {
+  try {
+    await api.createPersonalDocument(payload)
+    personalDocuments.value = await api.listPersonalDocuments()
+    await refreshSummary()
+    message.success('已登记证件/合同/保单档案')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleUpdateDocument({ id, ...payload }) {
+  try {
+    await api.updatePersonalDocument(id, payload)
+    personalDocuments.value = await api.listPersonalDocuments()
+    await refreshSummary()
+    message.success('证件/合同档案已更新')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleDeleteDocument(id) {
+  try {
+    await api.deletePersonalDocument(id)
+    personalDocuments.value = await api.listPersonalDocuments()
+    await refreshSummary()
+    message.success('已删除证件/合同档案')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleCreatePerson(payload) {
+  try {
+    await api.createImportantPerson(payload)
+    importantPeople.value = await api.listImportantPeople()
+    await refreshSummary()
+    message.success('已添加重要人脉备忘')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleUpdatePerson({ id, ...payload }) {
+  try {
+    await api.updateImportantPerson(id, payload)
+    importantPeople.value = await api.listImportantPeople()
+    await refreshSummary()
+    message.success('人脉档案已更新')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleMarkContacted(id) {
+  try {
+    await api.markPersonContacted(id)
+    importantPeople.value = await api.listImportantPeople()
+    await refreshSummary()
+    message.success('已记录今日问候 ✓')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
+async function handleDeletePerson(id) {
+  try {
+    await api.deleteImportantPerson(id)
+    importantPeople.value = await api.listImportantPeople()
+    await refreshSummary()
+    message.success('已删除人脉备忘')
+  } catch (err) {
+    message.error(err.message)
+  }
+}
+
 
 // ==================== Review Handlers ====================
 async function handleQuickEnergy(level) {
@@ -1620,11 +1706,15 @@ onBeforeUnmount(() => {
               v-else-if="activeView === 'finance'"
               :snapshots="assetSnapshots"
               :subscriptions="subscriptions"
+              :documents="personalDocuments"
               @save-snapshot="handleSaveSnapshot"
               @delete-snapshot="handleDeleteSnapshot"
               @create-subscription="handleCreateSubscription"
               @update-subscription="handleUpdateSubscription"
               @delete-subscription="handleDeleteSubscription"
+              @create-document="handleCreateDocument"
+              @update-document="handleUpdateDocument"
+              @delete-document="handleDeleteDocument"
             />
 
             <LifeView
@@ -1632,6 +1722,7 @@ onBeforeUnmount(() => {
               :habit-matrix="habitMatrix"
               :media-items="mediaItems"
               :travel-trips="travelTrips"
+              :important-people="importantPeople"
               @create-habit="handleCreateHabit"
               @toggle-habit="handleToggleHabit"
               @delete-habit="handleDeleteHabit"
@@ -1641,6 +1732,10 @@ onBeforeUnmount(() => {
               @create-trip="handleCreateTrip"
               @update-trip="handleUpdateTrip"
               @delete-trip="handleDeleteTrip"
+              @create-person="handleCreatePerson"
+              @update-person="handleUpdatePerson"
+              @mark-contacted="handleMarkContacted"
+              @delete-person="handleDeletePerson"
             />
 
             <ReviewView

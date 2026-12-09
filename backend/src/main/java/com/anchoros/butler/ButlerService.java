@@ -9,9 +9,7 @@ import com.anchoros.health.*;
 import com.anchoros.inbox.Thought;
 import com.anchoros.inbox.ThoughtMapper;
 import com.anchoros.inbox.ThoughtStatus;
-import com.anchoros.life.HabitCheckin;
-import com.anchoros.life.HabitCheckinMapper;
-import com.anchoros.life.HabitMapper;
+import com.anchoros.life.*;
 import com.anchoros.mainline.*;
 import com.anchoros.reminder.PersonalReminder;
 import com.anchoros.reminder.PersonalReminderMapper;
@@ -52,6 +50,8 @@ public class ButlerService {
     private final RecurringSubscriptionMapper subscriptionMapper;
     private final PersonalReminderMapper reminderMapper;
     private final DailyReviewMapper reviewMapper;
+    private final PersonalDocumentMapper documentMapper;
+    private final ImportantPersonMapper personMapper;
     private final ButlerAlertMapper alertMapper;
 
     public ButlerService(
@@ -68,6 +68,8 @@ public class ButlerService {
             RecurringSubscriptionMapper subscriptionMapper,
             PersonalReminderMapper reminderMapper,
             DailyReviewMapper reviewMapper,
+            PersonalDocumentMapper documentMapper,
+            ImportantPersonMapper personMapper,
             ButlerAlertMapper alertMapper
     ) {
         this.mainlineService = mainlineService;
@@ -83,6 +85,8 @@ public class ButlerService {
         this.subscriptionMapper = subscriptionMapper;
         this.reminderMapper = reminderMapper;
         this.reviewMapper = reviewMapper;
+        this.documentMapper = documentMapper;
+        this.personMapper = personMapper;
         this.alertMapper = alertMapper;
     }
 
@@ -332,6 +336,47 @@ public class ButlerService {
                     "订阅即将续费：" + s.getName() + "（¥" + s.getAmount() + " · " + (days == 0 ? "今天" : days + "天后") + "）",
                     "如近期很少使用，可在扣费前决定是否暂停订阅，避免隐形支出。",
                     "finance");
+        }
+
+        // 规则 9 (V3.2)：重要证件 / 合同 / 保单到期预警
+        List<PersonalDocument> docs = documentMapper.selectList(
+                new LambdaQueryWrapper<PersonalDocument>().isNotNull(PersonalDocument::getExpiryDate)
+        );
+        for (PersonalDocument d : docs) {
+            long days = ChronoUnit.DAYS.between(today, d.getExpiryDate());
+            int lead = d.getRemindDaysBefore() != null && d.getRemindDaysBefore() > 0 ? d.getRemindDaysBefore() : 60;
+            if (days <= lead) {
+                String level = days <= 7 ? "URGENT" : (days <= 30 ? "WARNING" : "INFO");
+                String when = days < 0 ? "已过期 " + Math.abs(days) + " 天" : (days == 0 ? "今天到期" : days + " 天后到期");
+                upsertAlert("DOC_EXPIRY_" + d.getId() + "_" + d.getExpiryDate(), level, "FINANCE",
+                        "证件/合同临期：" + d.getTitle() + "（" + when + "）",
+                        (d.getIssuer() != null ? "签发/机构：" + d.getIssuer() + " · " : "") + "有效期至 " + d.getExpiryDate() + "，请提前预约换领或续签。",
+                        "finance");
+            }
+        }
+
+        // 规则 10 & 11 (V3.2)：重要人脉生日临近（7天内）& 联系周期超期
+        List<ImportantPerson> people = personMapper.selectList(null);
+        for (ImportantPerson p : people) {
+            Long bDays = LifeArchiveService.daysUntilBirthday(p.getBirthday(), today);
+            if (bDays != null && bDays <= 7) {
+                String when = bDays == 0 ? "就是今天" : bDays + " 天后";
+                upsertAlert("PERSON_BDAY_" + p.getId() + "_" + today.getYear(),
+                        bDays <= 1 ? "WARNING" : "INFO", "LIFE",
+                        "重要生日临近：" + p.getName() + "（" + when + "）",
+                        (p.getGiftNotes() != null ? "礼物灵感：" + p.getGiftNotes() : "记得提前准备一句走心祝福或小礼物。"),
+                        "life");
+            }
+            if (p.getLastContactDate() != null && p.getContactIntervalDays() != null && p.getContactIntervalDays() > 0) {
+                long since = ChronoUnit.DAYS.between(p.getLastContactDate(), today);
+                if (since >= p.getContactIntervalDays()) {
+                    upsertAlert("PERSON_CONTACT_" + p.getId() + "_" + p.getLastContactDate(),
+                            "INFO", "LIFE",
+                            "久未联系：" + p.getName() + "（已 " + since + " 天未问候）",
+                            (p.getPreferences() != null ? "TA 的喜好：" + p.getPreferences() + " · " : "") + "抽空发条微信或打个电话聊聊近况吧。",
+                            "life");
+                }
+            }
         }
 
         return listActiveAlerts();

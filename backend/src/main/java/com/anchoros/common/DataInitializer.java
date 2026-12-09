@@ -19,9 +19,12 @@ import com.anchoros.inbox.ThoughtCategory;
 import com.anchoros.inbox.ThoughtMapper;
 import com.anchoros.life.Habit;
 import com.anchoros.life.HabitMapper;
+import com.anchoros.life.ImportantPersonMapper;
+import com.anchoros.life.LifeArchiveService;
 import com.anchoros.life.LifeLeisureService;
 import com.anchoros.life.LifeService;
 import com.anchoros.life.MediaItemMapper;
+import com.anchoros.life.PersonalDocumentMapper;
 import com.anchoros.life.TravelTripMapper;
 import com.anchoros.mainline.*;
 import com.anchoros.pipeline.JobApplicationMapper;
@@ -64,6 +67,8 @@ public class DataInitializer implements CommandLineRunner {
     private final AssetSnapshotMapper snapshotMapper;
     private final RecurringSubscriptionMapper subscriptionMapper;
     private final PersonalReminderMapper reminderMapper;
+    private final PersonalDocumentMapper documentMapper;
+    private final ImportantPersonMapper personMapper;
 
     private final MainlineService mainlineService;
     private final InboxService inboxService;
@@ -74,6 +79,7 @@ public class DataInitializer implements CommandLineRunner {
     private final LifeLeisureService leisureService;
     private final FinanceService financeService;
     private final ReminderService reminderService;
+    private final LifeArchiveService archiveService;
 
     public DataInitializer(
             MainlineGoalMapper goalMapper,
@@ -95,6 +101,8 @@ public class DataInitializer implements CommandLineRunner {
             AssetSnapshotMapper snapshotMapper,
             RecurringSubscriptionMapper subscriptionMapper,
             PersonalReminderMapper reminderMapper,
+            PersonalDocumentMapper documentMapper,
+            ImportantPersonMapper personMapper,
             MainlineService mainlineService,
             InboxService inboxService,
             PipelineService pipelineService,
@@ -103,7 +111,8 @@ public class DataInitializer implements CommandLineRunner {
             HealthService healthService,
             LifeLeisureService leisureService,
             FinanceService financeService,
-            ReminderService reminderService
+            ReminderService reminderService,
+            LifeArchiveService archiveService
     ) {
         this.goalMapper = goalMapper;
         this.taskMapper = taskMapper;
@@ -124,6 +133,8 @@ public class DataInitializer implements CommandLineRunner {
         this.snapshotMapper = snapshotMapper;
         this.subscriptionMapper = subscriptionMapper;
         this.reminderMapper = reminderMapper;
+        this.documentMapper = documentMapper;
+        this.personMapper = personMapper;
         this.mainlineService = mainlineService;
         this.inboxService = inboxService;
         this.pipelineService = pipelineService;
@@ -133,6 +144,7 @@ public class DataInitializer implements CommandLineRunner {
         this.leisureService = leisureService;
         this.financeService = financeService;
         this.reminderService = reminderService;
+        this.archiveService = archiveService;
     }
 
     @Override
@@ -588,8 +600,83 @@ public class DataInitializer implements CommandLineRunner {
                     ""
             );
         }
+
+        if (documentMapper.selectCount(null) == 0) {
+            archiveService.createDocument(
+                    "CONTRACT",
+                    "现住房租赁合同（两居室）",
+                    "ZL-2026-0418",
+                    "链家 / 房东王先生",
+                    today.minusMonths(11),
+                    today.plusDays(26),
+                    45,
+                    "",
+                    "提前 30 天与房东确认是否续租，押金 1 个月。"
+            );
+            archiveService.createDocument(
+                    "INSURANCE",
+                    "个人百万医疗险（保额 400 万）",
+                    "INS-MED-889210",
+                    "平安健康保险",
+                    today.minusMonths(10),
+                    today.plusDays(52),
+                    60,
+                    "",
+                    "含外购药与质子重离子责任，到期前核对续保条款。"
+            );
+            archiveService.createDocument(
+                    "PASSPORT",
+                    "中华人民共和国普通护照",
+                    "EJ829****",
+                    "国家移民管理局",
+                    today.minusYears(4),
+                    today.plusYears(6),
+                    180,
+                    "",
+                    "出境旅行需确保护照有效期大于 6 个月，放书房上层抽屉档案袋。"
+            );
+        }
+
+        if (personMapper.selectCount(null) == 0) {
+            LocalDate momBday = today.plusDays(6);
+            String momBdayStr = String.format("%02d-%02d", momBday.getMonthValue(), momBday.getDayOfMonth());
+            archiveService.createPerson(
+                    "妈妈",
+                    "FAMILY",
+                    momBdayStr,
+                    "138****6620",
+                    "喜欢喝正山小种、爱吃无糖糕点、平时早上喜欢公园快走",
+                    today.minusDays(8),
+                    7,
+                    "生日可以提前买一条羊绒围巾或一套轻便徒步鞋",
+                    "每周至少视频通话 1 次，提醒换季体检。"
+            );
+            archiveService.createPerson(
+                    "林嘉（大学挚友）",
+                    "FRIEND",
+                    "08-19",
+                    "139****3108",
+                    "手冲咖啡重度爱好者、喜欢科幻小说和徒步",
+                    today.minusDays(34),
+                    30,
+                    "下次见面可以带一袋埃塞俄比亚耶加雪菲豆子",
+                    "在杭州做架构师，约好春天一起去徒步。"
+            );
+            archiveService.createPerson(
+                    "陈明 医师",
+                    "DOCTOR",
+                    null,
+                    "口腔专科医院 · 牙体牙髓科",
+                    "周二、周四全天坐诊，复诊需提前 7 天在公众号挂号",
+                    today.minusDays(7),
+                    null,
+                    "",
+                    "负责左上第一磨牙根管治疗与全瓷冠戴冠。"
+            );
+        }
     }
 }
+
 
 
 

@@ -4,6 +4,8 @@ import {
   NButton,
   NCard,
   NEmpty,
+  NImage,
+  NImageGroup,
   NInput,
   NInputNumber,
   NModal,
@@ -12,11 +14,14 @@ import {
   NTab,
   NTabs,
   NTag,
+  useMessage,
 } from 'naive-ui'
+import { api } from '../api/client'
 
 const props = defineProps({
   snapshots: { type: Array, default: () => [] },
   subscriptions: { type: Array, default: () => [] },
+  documents: { type: Array, default: () => [] },
 })
 
 const emit = defineEmits([
@@ -25,8 +30,12 @@ const emit = defineEmits([
   'create-subscription',
   'update-subscription',
   'delete-subscription',
+  'create-document',
+  'update-document',
+  'delete-document',
 ])
 
+const message = useMessage()
 const activeTab = ref('snapshots')
 
 // ==================== KPI & Chart Computed ====================
@@ -243,6 +252,132 @@ function toggleSubActive(sub) {
     notes: sub.notes || '',
   })
 }
+
+// ==================== Tab 3: 证件 / 合同 / 保单 (V3.2) ====================
+const docTypeOptions = [
+  { value: 'ID_CARD', label: '身份证 / 户口' },
+  { value: 'PASSPORT', label: '护照 / 通行证' },
+  { value: 'LICENSE', label: '驾照 / 资质证书' },
+  { value: 'INSURANCE', label: '保单 / 医疗重疾险' },
+  { value: 'CONTRACT', label: '租房 / 重要合同' },
+  { value: 'OTHER', label: '其他证件档案' },
+]
+
+function docTypeLabel(t) {
+  return docTypeOptions.find((x) => x.value === t)?.label || t
+}
+
+function docDaysLeft(expiryDate) {
+  if (!expiryDate) return null
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const [y, m, d] = String(expiryDate).split('-').map(Number)
+  if (!y || !m || !d) return null
+  return Math.round((new Date(y, m - 1, d) - today) / (1000 * 60 * 60 * 24))
+}
+
+function docCountdownBadge(doc) {
+  const days = docDaysLeft(doc.expiryDate)
+  if (days === null) return { text: '长期有效', type: 'default' }
+  if (days < 0) return { text: `已过期 ${Math.abs(days)} 天`, type: 'error' }
+  if (days === 0) return { text: '今天到期', type: 'error' }
+  if (days <= 30) return { text: `剩 ${days} 天到期`, type: 'error' }
+  if (days <= (doc.remindDaysBefore || 60)) return { text: `剩 ${days} 天到期`, type: 'warning' }
+  return { text: `有效 (${days}天)`, type: 'success' }
+}
+
+function splitAttachments(raw) {
+  if (!raw) return []
+  return String(raw).split(',').map((s) => s.trim()).filter(Boolean)
+}
+
+function isImageUrl(u) {
+  return /\.(png|jpe?g|webp|gif)$/i.test(u)
+}
+
+const showDocModal = ref(false)
+const editingDocId = ref(null)
+const uploadingDoc = ref(false)
+const docForm = ref({
+  docType: 'CONTRACT',
+  title: '',
+  docNumber: '',
+  issuer: '',
+  issueDate: '',
+  expiryDate: '',
+  remindDaysBefore: 60,
+  attachments: [],
+  notes: '',
+})
+
+function openCreateDoc() {
+  editingDocId.value = null
+  docForm.value = {
+    docType: 'CONTRACT',
+    title: '',
+    docNumber: '',
+    issuer: '',
+    issueDate: '',
+    expiryDate: '',
+    remindDaysBefore: 60,
+    attachments: [],
+    notes: '',
+  }
+  showDocModal.value = true
+}
+
+function openEditDoc(doc) {
+  editingDocId.value = doc.id
+  docForm.value = {
+    docType: doc.docType || 'OTHER',
+    title: doc.title || '',
+    docNumber: doc.docNumber || '',
+    issuer: doc.issuer || '',
+    issueDate: doc.issueDate || '',
+    expiryDate: doc.expiryDate || '',
+    remindDaysBefore: doc.remindDaysBefore || 60,
+    attachments: splitAttachments(doc.attachmentUrls),
+    notes: doc.notes || '',
+  }
+  showDocModal.value = true
+}
+
+async function handleDocUpload(e) {
+  const file = e.target.files?.[0]
+  if (!file) return
+  uploadingDoc.value = true
+  try {
+    const res = await api.uploadFile(file)
+    docForm.value.attachments.push(res.url)
+    message.success('扫描件上传成功')
+  } catch (err) {
+    message.error(err.message || '附件上传失败')
+  } finally {
+    uploadingDoc.value = false
+    e.target.value = ''
+  }
+}
+
+function submitDoc() {
+  if (!docForm.value.title.trim()) return
+  const payload = {
+    docType: docForm.value.docType,
+    title: docForm.value.title.trim(),
+    docNumber: docForm.value.docNumber.trim(),
+    issuer: docForm.value.issuer.trim(),
+    issueDate: docForm.value.issueDate || null,
+    expiryDate: docForm.value.expiryDate || null,
+    remindDaysBefore: Number(docForm.value.remindDaysBefore) || 60,
+    attachmentUrls: docForm.value.attachments.join(','),
+    notes: docForm.value.notes.trim(),
+  }
+  if (editingDocId.value) {
+    emit('update-document', { id: editingDocId.value, ...payload })
+  } else {
+    emit('create-document', payload)
+  }
+  showDocModal.value = false
+}
 </script>
 
 <template>
@@ -276,23 +411,27 @@ function toggleSubActive(sub) {
           ¥{{ monthlySubCost.toFixed(0) }} <span class="muted" style="font-size: 13px; font-weight: 400">/月</span>
         </div>
         <div class="muted tnum" style="font-size: 12px; margin-top: 4px">
-          生效中 {{ activeSubscriptions.length }} 项（共 {{ subscriptions.length }} 项）
+          生效中 {{ activeSubscriptions.length }} 项 · 证件保单 {{ documents.length }} 份
         </div>
       </NCard>
     </div>
 
-    <!-- 域内标签切换 -->
+    <!-- 域内 3 标签切换 -->
     <div class="flex-between" style="flex-wrap: wrap; gap: 10px">
-      <NTabs v-model:value="activeTab" type="segment" size="small" style="width: 340px; max-width: 100%">
+      <NTabs v-model:value="activeTab" type="segment" size="small" style="width: 480px; max-width: 100%">
         <NTab name="snapshots">月度资产快照 ({{ snapshots.length }})</NTab>
         <NTab name="subscriptions">固定订阅清单 ({{ subscriptions.length }})</NTab>
+        <NTab name="documents">证件合同保单 ({{ documents.length }})</NTab>
       </NTabs>
 
       <NButton v-if="activeTab === 'snapshots'" type="primary" size="small" @click="openCreateSnapshot">
         + 记录本月盘点
       </NButton>
-      <NButton v-else type="primary" size="small" @click="openCreateSub">
+      <NButton v-else-if="activeTab === 'subscriptions'" type="primary" size="small" @click="openCreateSub">
         + 新增固定订阅
+      </NButton>
+      <NButton v-else type="primary" size="small" @click="openCreateDoc">
+        + 登记证件/合同/保单
       </NButton>
     </div>
 
@@ -418,7 +557,7 @@ function toggleSubActive(sub) {
     </template>
 
     <!-- Tab 2: 固定订阅清单 -->
-    <template v-else>
+    <template v-else-if="activeTab === 'subscriptions'">
       <NCard v-if="subscriptions.length === 0">
         <NEmpty description="暂无固定订阅项，把每月/每年自动扣费的服务登记进来吧" />
       </NCard>
@@ -453,6 +592,68 @@ function toggleSubActive(sub) {
           <div class="muted tnum" style="font-size: 12.5px">
             <span v-if="sub.nextBillingDate">下次续费日：{{ sub.nextBillingDate }}</span>
             <span v-if="sub.notes"> · {{ sub.notes }}</span>
+          </div>
+        </NCard>
+      </div>
+    </template>
+
+    <!-- Tab 3: 证件 / 合同 / 保单到期管家 (V3.2) -->
+    <template v-else>
+      <NCard v-if="documents.length === 0">
+        <NEmpty description="暂无重要证件/合同/保单记录，把护照、驾照、租房合同和保单存进来防遗忘" />
+      </NCard>
+      <div v-else class="grid-2">
+        <NCard v-for="doc in documents" :key="doc.id" :bordered="true" content-style="padding: 18px 20px;">
+          <div class="flex-between-start" style="margin-bottom: 8px; gap: 10px">
+            <div style="min-width: 0; flex: 1">
+              <div class="flex-row" style="gap: 6px; flex-wrap: wrap; margin-bottom: 4px">
+                <NTag size="small" type="info" :bordered="false">{{ docTypeLabel(doc.docType) }}</NTag>
+                <NTag size="small" :type="docCountdownBadge(doc).type" :bordered="false" class="tnum">
+                  {{ docCountdownBadge(doc).text }}
+                </NTag>
+              </div>
+              <strong style="font-size: 15px">{{ doc.title }}</strong>
+            </div>
+
+            <div class="flex-row" style="gap: 4px; flex-shrink: 0">
+              <NButton size="tiny" @click="openEditDoc(doc)">编辑</NButton>
+              <NButton size="tiny" quaternary type="error" @click="emit('delete-document', doc.id)">删除</NButton>
+            </div>
+          </div>
+
+          <div class="muted tnum" style="font-size: 12.5px; display: flex; flex-direction: column; gap: 4px">
+            <div v-if="doc.docNumber || doc.issuer">
+              <span v-if="doc.docNumber">编号：{{ doc.docNumber }}</span>
+              <span v-if="doc.docNumber && doc.issuer"> · </span>
+              <span v-if="doc.issuer">机构：{{ doc.issuer }}</span>
+            </div>
+            <div v-if="doc.expiryDate">
+              有效期至：<strong>{{ doc.expiryDate }}</strong>（提前 {{ doc.remindDaysBefore || 60 }} 天提醒）
+            </div>
+            <div v-if="doc.notes" class="secondary">{{ doc.notes }}</div>
+          </div>
+
+          <div
+            v-if="splitAttachments(doc.attachmentUrls).length > 0"
+            style="margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line)"
+          >
+            <NImageGroup>
+              <div class="flex-row" style="gap: 8px; flex-wrap: wrap">
+                <template v-for="(url, idx) in splitAttachments(doc.attachmentUrls)" :key="idx">
+                  <NImage
+                    v-if="isImageUrl(url)"
+                    :src="url"
+                    width="64"
+                    height="64"
+                    object-fit="cover"
+                    style="border-radius: 6px; border: 1px solid var(--line)"
+                  />
+                  <a v-else :href="url" target="_blank" rel="noopener noreferrer" class="panel-soft" style="padding: 6px 10px; font-size: 12px">
+                    📄 附件 {{ idx + 1 }}
+                  </a>
+                </template>
+              </div>
+            </NImageGroup>
           </div>
         </NCard>
       </div>
@@ -550,6 +751,82 @@ function toggleSubActive(sub) {
         <div class="modal-actions">
           <NButton @click="showSubModal = false">取消</NButton>
           <NButton type="primary" :disabled="!subForm.name.trim()" @click="submitSub">保存订阅</NButton>
+        </div>
+      </div>
+    </NModal>
+
+    <!-- 弹窗 3：新增 / 编辑证件/合同/保单 (V3.2) -->
+    <NModal
+      v-model:show="showDocModal"
+      preset="card"
+      :title="editingDocId ? '编辑证件/合同/保单' : '登记重要证件/合同/保单'"
+      style="width: min(560px, 94vw)"
+    >
+      <div style="display: flex; flex-direction: column; gap: 12px">
+        <div class="grid-2">
+          <div>
+            <label class="field-label">类型</label>
+            <NSelect v-model:value="docForm.docType" :options="docTypeOptions" />
+          </div>
+          <div>
+            <label class="field-label">名称 *</label>
+            <NInput v-model:value="docForm.title" placeholder="例如：普通护照 / 租房合同 / 百万医疗险" />
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <label class="field-label">证件号 / 保单号（可脱敏）</label>
+            <NInput v-model:value="docForm.docNumber" placeholder="例如：EJ829****" />
+          </div>
+          <div>
+            <label class="field-label">签发机关 / 保险公司 / 房东</label>
+            <NInput v-model:value="docForm.issuer" placeholder="可选" />
+          </div>
+        </div>
+
+        <div class="grid-3">
+          <div>
+            <label class="field-label">签发 / 起效日期</label>
+            <input v-model="docForm.issueDate" type="date" class="field" />
+          </div>
+          <div>
+            <label class="field-label">到期日期</label>
+            <input v-model="docForm.expiryDate" type="date" class="field" />
+          </div>
+          <div>
+            <label class="field-label">提前提醒（天）</label>
+            <NInputNumber v-model:value="docForm.remindDaysBefore" :min="1" :max="365" style="width: 100%" />
+          </div>
+        </div>
+
+        <div>
+          <label class="field-label">备注 / 存放位置 / 续办提示</label>
+          <NInput v-model:value="docForm.notes" type="textarea" :rows="2" placeholder="例如：原件放书房抽屉，续签需提前 30 天联系房东" />
+        </div>
+
+        <div>
+          <label class="field-label">电子扫描件 / PDF 附件</label>
+          <div class="flex-row" style="gap: 8px; flex-wrap: wrap">
+            <label class="panel-soft" style="padding: 6px 12px; cursor: pointer; font-size: 12.5px">
+              {{ uploadingDoc ? '上传中...' : '+ 上传扫描件/PDF' }}
+              <input type="file" accept=".png,.jpg,.jpeg,.webp,.pdf" style="display: none" @change="handleDocUpload" />
+            </label>
+            <NTag
+              v-for="(url, idx) in docForm.attachments"
+              :key="idx"
+              size="small"
+              closable
+              @close="docForm.attachments.splice(idx, 1)"
+            >
+              附件 {{ idx + 1 }}
+            </NTag>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <NButton @click="showDocModal = false">取消</NButton>
+          <NButton type="primary" :disabled="!docForm.title.trim()" @click="submitDoc">保存档案</NButton>
         </div>
       </div>
     </NModal>

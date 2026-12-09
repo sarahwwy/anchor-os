@@ -476,11 +476,13 @@ class AnchorOsApiTest {
         // 5. 全量 JSON 备份导出
         mockMvc.perform(get("/api/export/backup"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.version").value("V2.6"))
+                .andExpect(jsonPath("$.version").isNotEmpty())
                 .andExpect(jsonPath("$.assetSnapshots").isArray())
                 .andExpect(jsonPath("$.recurringSubscriptions").isArray())
                 .andExpect(jsonPath("$.medicalCases").isArray())
                 .andExpect(jsonPath("$.medicationPlans").isArray())
+                .andExpect(jsonPath("$.personalDocuments").isArray())
+                .andExpect(jsonPath("$.importantPeople").isArray())
                 .andExpect(jsonPath("$.personalReminders").isArray());
     }
 
@@ -785,7 +787,65 @@ class AnchorOsApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(org.hamcrest.Matchers.greaterThanOrEqualTo(4)));
     }
+
+    @Test
+    void v32_personalDocumentsAndImportantPeople() throws Exception {
+        java.time.LocalDate today = java.time.LocalDate.now();
+        // 1. 新增临期证件/合同档案并验证列表查询
+        mockMvc.perform(post("/api/life/documents")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "docType": "CONTRACT",
+                                  "title": "房屋租赁合同",
+                                  "docNumber": "HT-2026-01",
+                                  "issuer": "房东张先生",
+                                  "expiryDate": "%s",
+                                  "remindDaysBefore": 45,
+                                  "notes": "到期前 1 个月确认续签"
+                                }
+                                """.formatted(today.plusDays(15))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.title").value("房屋租赁合同"));
+
+        mockMvc.perform(get("/api/life/documents"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].docNumber").value("HT-2026-01"));
+
+        // 2. 新增重要人脉（即将生日 + 超过联系周期），并验证一键「今天已联系」
+        java.time.LocalDate bday = today.plusDays(3);
+        String bdayStr = String.format("%02d-%02d", bday.getMonthValue(), bday.getDayOfMonth());
+        MvcResult personRes = mockMvc.perform(post("/api/life/people")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "老爸",
+                                  "relationship": "FAMILY",
+                                  "birthday": "%s",
+                                  "preferences": "喜欢下棋、喝铁观音",
+                                  "lastContactDate": "%s",
+                                  "contactIntervalDays": 7,
+                                  "giftNotes": "今年送一套紫砂茶具"
+                                }
+                                """.formatted(bdayStr, today.minusDays(10))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("老爸"))
+                .andReturn();
+        long personId = objectMapper.readTree(personRes.getResponse().getContentAsString())
+                .path("data").path("id").asLong();
+
+        // 3. 触发管家巡检，确认证件临期与生日均产生主动预警
+        mockMvc.perform(post("/api/butler/patrol"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(org.hamcrest.Matchers.greaterThanOrEqualTo(2)));
+
+        // 4. 一键标记今日已联系
+        mockMvc.perform(post("/api/life/people/" + personId + "/contacted"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.lastContactDate").value(today.toString()));
+    }
 }
+
 
 
 

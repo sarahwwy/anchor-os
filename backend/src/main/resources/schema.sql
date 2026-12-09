@@ -331,6 +331,38 @@ CREATE TABLE IF NOT EXISTS notification_logs (
     sent_at TIMESTAMP NOT NULL
 );
 
+-- V3.2: 重要证件/合同/保单到期管家 & 重要人脉备忘
+CREATE TABLE IF NOT EXISTS personal_documents (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    doc_type VARCHAR(24) NOT NULL DEFAULT 'ID_CARD',
+    title VARCHAR(120) NOT NULL,
+    doc_number VARCHAR(80),
+    issuer VARCHAR(120),
+    issue_date DATE,
+    expiry_date DATE,
+    remind_days_before INT NOT NULL DEFAULT 60,
+    attachment_urls VARCHAR(2000),
+    notes VARCHAR(1000),
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS important_people (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(80) NOT NULL,
+    relationship VARCHAR(24) NOT NULL DEFAULT 'FRIEND',
+    birthday VARCHAR(16),
+    phone VARCHAR(40),
+    preferences VARCHAR(500),
+    last_contact_date DATE,
+    contact_interval_days INT,
+    gift_notes VARCHAR(500),
+    notes VARCHAR(1000),
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
+
 
 
 
