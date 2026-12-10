@@ -653,6 +653,63 @@ ALTER TABLE diary_entries ADD COLUMN IF NOT EXISTS user_id BIGINT NOT NULL DEFAU
 ALTER TABLE focus_sessions ADD COLUMN IF NOT EXISTS user_id BIGINT NOT NULL DEFAULT 1;
 ALTER TABLE personal_reminders ADD COLUMN IF NOT EXISTS user_id BIGINT NOT NULL DEFAULT 1;
 
+-- V4.0 Web 管理端控制台：系统公告、意见反馈、操作日志、习惯模板
+CREATE TABLE IF NOT EXISTS system_announcements (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(160) NOT NULL,
+    content TEXT NOT NULL,
+    level VARCHAR(16) NOT NULL DEFAULT 'INFO',
+    status VARCHAR(16) NOT NULL DEFAULT 'PUBLISHED',
+    pinned BOOLEAN NOT NULL DEFAULT FALSE,
+    author_name VARCHAR(80),
+    published_at TIMESTAMP NULL,
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS user_feedbacks (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT NOT NULL DEFAULT 1,
+    username VARCHAR(60) NOT NULL,
+    content TEXT NOT NULL,
+    image_urls VARCHAR(1500),
+    reply_content TEXT NULL,
+    replied_at TIMESTAMP NULL,
+    replied_by VARCHAR(60) NULL,
+    status VARCHAR(16) NOT NULL DEFAULT 'PENDING',
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_feedback_status ON user_feedbacks (status);
+
+CREATE TABLE IF NOT EXISTS operation_logs (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT NOT NULL DEFAULT 1,
+    username VARCHAR(60) NOT NULL,
+    module VARCHAR(40) NOT NULL,
+    action VARCHAR(80) NOT NULL,
+    method VARCHAR(10) NOT NULL,
+    path VARCHAR(200) NOT NULL,
+    status_code INT NOT NULL DEFAULT 200,
+    detail VARCHAR(400),
+    created_at TIMESTAMP NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_op_logs_time ON operation_logs (created_at);
+CREATE INDEX IF NOT EXISTS idx_op_logs_module ON operation_logs (module);
+
+CREATE TABLE IF NOT EXISTS habit_templates (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(80) NOT NULL,
+    tag VARCHAR(32) NOT NULL DEFAULT '健康',
+    description VARCHAR(300),
+    icon VARCHAR(16) DEFAULT '⭐',
+    recommended_freq VARCHAR(32) DEFAULT '每日',
+    sort_order INT NOT NULL DEFAULT 0,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
 
 
 

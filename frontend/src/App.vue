@@ -1,10 +1,22 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { darkTheme, dateZhCN, NConfigProvider, NMessageProvider, zhCN } from 'naive-ui'
 import WorkspaceShell from './components/WorkspaceShell.vue'
+import AdminConsoleShell from './components/admin/AdminConsoleShell.vue'
 
 const theme = ref('light')
 const accent = ref('blue')
+const isAdminRoute = ref(false)
+
+function syncHashRoute() {
+  const hash = window.location.hash || ''
+  isAdminRoute.value = hash.startsWith('#/admin')
+}
+
+function exitAdminRoute() {
+  window.location.hash = '#/'
+  syncHashRoute()
+}
 
 const naiveTheme = computed(() => (theme.value === 'dark' ? darkTheme : null))
 
@@ -90,6 +102,8 @@ function handleSetAccent(next) {
 }
 
 onMounted(() => {
+  syncHashRoute()
+  window.addEventListener('hashchange', syncHashRoute)
   try {
     applyTheme(localStorage.getItem('anchoros-theme') || 'light')
     accent.value = localStorage.getItem('anchoros-accent') === 'warm' ? 'warm' : 'blue'
@@ -97,6 +111,10 @@ onMounted(() => {
     applyTheme('light')
     accent.value = 'blue'
   }
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('hashchange', syncHashRoute)
 })
 </script>
 
@@ -108,7 +126,14 @@ onMounted(() => {
     :date-locale="dateZhCN"
   >
     <NMessageProvider>
+      <AdminConsoleShell
+        v-if="isAdminRoute"
+        :theme="theme"
+        @exit-admin="exitAdminRoute"
+        @toggle-theme="handleToggleTheme"
+      />
       <WorkspaceShell
+        v-else
         :theme="theme"
         :accent="accent"
         @toggle-theme="handleToggleTheme"

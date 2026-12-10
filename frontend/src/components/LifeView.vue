@@ -15,6 +15,7 @@ import {
   useMessage,
 } from 'naive-ui'
 import { api } from '../api/client'
+import { portalApi } from '../api/admin'
 import LifeInventoryPanel from './LifeInventoryPanel.vue'
 import DiaryPanel from './DiaryPanel.vue'
 
@@ -51,8 +52,29 @@ watch(
   }
 )
 
-// ==================== Tab 1: Habits ====================
+// ==================== Tab 1: Habits & Templates ====================
 const newHabitName = ref('')
+const showTemplateModal = ref(false)
+const habitTemplates = ref([])
+const loadingTemplates = ref(false)
+
+async function openHabitTemplates() {
+  showTemplateModal.value = true
+  loadingTemplates.value = true
+  try {
+    habitTemplates.value = (await portalApi.listHabitTemplates()) || []
+  } catch (err) {
+    message.error(err.message)
+  } finally {
+    loadingTemplates.value = false
+  }
+}
+
+function adoptTemplate(tpl) {
+  emit('create-habit', { name: tpl.name, tag: tpl.tag || '习惯', checkToday: false })
+  showTemplateModal.value = false
+}
+
 const dates = computed(() => props.habitMatrix?.dates || [])
 const habits = computed(() => props.habitMatrix?.habits || [])
 
@@ -468,6 +490,9 @@ function submitPerson() {
       </NTabs>
 
       <div class="flex-row" style="gap: 8px">
+        <NButton v-if="activeTab === 'habits'" type="primary" secondary size="small" @click="openHabitTemplates">
+          ✨ 习惯模板库
+        </NButton>
         <NButton v-if="activeTab === 'media'" type="primary" size="small" @click="openCreateMedia">
           + 添加书影音
         </NButton>
@@ -1103,6 +1128,33 @@ function submitPerson() {
         <div class="modal-actions">
           <NButton @click="showPersonModal = false">取消</NButton>
           <NButton type="primary" :disabled="!personForm.name.trim()" @click="submitPerson">保存人脉</NButton>
+        </div>
+      </div>
+    </NModal>
+
+    <!-- 弹窗 4：从推荐习惯模板一键添加 -->
+    <NModal v-model:show="showTemplateModal" preset="card" title="推荐习惯模板库" style="width: min(560px, 94vw)">
+      <div v-if="loadingTemplates" class="muted" style="text-align: center; padding: 24px">加载习惯模板中...</div>
+      <NEmpty v-else-if="habitTemplates.length === 0" description="暂无可用习惯模板" />
+      <div v-else style="display: flex; flex-direction: column; gap: 10px; max-height: 420px; overflow-y: auto">
+        <div
+          v-for="tpl in habitTemplates"
+          :key="tpl.id"
+          class="row-item"
+          style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px"
+        >
+          <div style="display: flex; align-items: center; gap: 10px; min-width: 0">
+            <span style="font-size: 22px; flex-shrink: 0">{{ tpl.icon || '⭐' }}</span>
+            <div style="min-width: 0">
+              <div class="flex-row" style="gap: 6px; align-items: center">
+                <strong style="font-size: 14px">{{ tpl.name }}</strong>
+                <NTag size="tiny" type="info" :bordered="false">{{ tpl.tag }}</NTag>
+                <span class="muted" style="font-size: 11.5px">{{ tpl.recommendedFreq }}</span>
+              </div>
+              <div v-if="tpl.description" class="muted" style="font-size: 12px; margin-top: 2px">{{ tpl.description }}</div>
+            </div>
+          </div>
+          <NButton size="tiny" type="primary" @click="adoptTemplate(tpl)">+ 添加习惯</NButton>
         </div>
       </div>
     </NModal>

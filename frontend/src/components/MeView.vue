@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { NButton, NSwitch, NTag, useMessage } from 'naive-ui'
 import { getAuthToken } from '../api/client'
+import PortalNoticesFeedbackModal from './PortalNoticesFeedbackModal.vue'
 
 const props = defineProps({
   theme: { type: String, required: true },
@@ -30,6 +31,17 @@ const emit = defineEmits([
 const message = useMessage()
 const deferredInstallPrompt = ref(null)
 const isStandalonePwa = ref(false)
+const showPortalModal = ref(false)
+const portalModalTab = ref('announcements')
+
+function openPortalModal(tab = 'announcements') {
+  portalModalTab.value = tab
+  showPortalModal.value = true
+}
+
+function enterAdminConsole() {
+  window.location.hash = '#/admin/analytics-modules'
+}
 
 const avatarLetter = computed(() => {
   const n = props.currentUser?.displayName || props.currentUser?.username || 'A'
@@ -113,9 +125,9 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <!-- 账号与多用户空间 (Stage C) -->
+    <!-- 账号与多用户空间 (Stage C + V4.0 Web 管理端入口) -->
     <div class="me-group">
-      <div class="me-group-title">账号与多端体验</div>
+      <div class="me-group-title">账号、公告与管理控制台</div>
       <div class="me-group-card">
         <button type="button" class="me-row clickable" @click="emit('open-auth', 'login')">
           <div>
@@ -123,6 +135,24 @@ onBeforeUnmount(() => {
             <div class="me-row-desc">
               {{ currentUser ? `当前已登录 @${currentUser.username}，数据与其他用户隔离` : '开启多用户数据隔离，或用管理员账号管理成员' }}
             </div>
+          </div>
+          <span class="me-arrow">›</span>
+        </button>
+
+        <button type="button" class="me-row clickable" @click="enterAdminConsole">
+          <div>
+            <div class="me-row-title">🖥️ 进入 Web 管理端（运营控制台）</div>
+            <div class="me-row-desc">
+              账号、公告、反馈、操作日志、健康标准、收支分类、习惯模板与数据分析看板（仅管理员）
+            </div>
+          </div>
+          <span class="me-arrow">›</span>
+        </button>
+
+        <button type="button" class="me-row clickable" @click="openPortalModal('announcements')">
+          <div>
+            <div class="me-row-title">📢 系统公告与意见反馈</div>
+            <div class="me-row-desc">查看平台最新公告，或向管理员提交使用反馈并查看回复</div>
           </div>
           <span class="me-arrow">›</span>
         </button>
@@ -142,8 +172,8 @@ onBeforeUnmount(() => {
           @click="emit('open-admin-users')"
         >
           <div>
-            <div class="me-row-title">🛡️ 用户与权限管理（管理员）</div>
-            <div class="me-row-desc">查看全部用户、新建成员账号、分配管理员角色或停用账号</div>
+            <div class="me-row-title">🛡️ 快捷用户与权限管理</div>
+            <div class="me-row-desc">弹窗快速新增成员、调整角色或停用账号</div>
           </div>
           <span class="me-arrow">›</span>
         </button>
@@ -249,6 +279,8 @@ onBeforeUnmount(() => {
         </button>
       </div>
     </div>
+
+    <PortalNoticesFeedbackModal v-model:show="showPortalModal" :initial-tab="portalModalTab" />
   </div>
 </template>
 
