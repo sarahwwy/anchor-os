@@ -3,6 +3,8 @@
  * 开发模式通过 Vite 代理转发到 Spring Boot (http://localhost:8080)。
  */
 
+import { resolveApiUrl } from '../utils/mobile'
+
 export const AUTH_TOKEN_KEY = 'anchoros-token'
 
 export function getAuthToken() {
@@ -23,7 +25,7 @@ export function setAuthToken(token) {
 export async function request(path, options = {}) {
   const token = getAuthToken()
   const authHeader = token ? { Authorization: `Bearer ${token}` } : {}
-  const res = await fetch(path, {
+  const res = await fetch(resolveApiUrl(path), {
     ...options,
     headers: {
       'Content-Type': 'application/json',
@@ -277,8 +279,11 @@ export const api = {
   async uploadFile(file) {
     const formData = new FormData()
     formData.append('file', file)
-    const res = await fetch('/api/files/upload', {
+    const token = getAuthToken()
+    const headers = token ? { Authorization: `Bearer ${token}` } : {}
+    const res = await fetch(resolveApiUrl('/api/files/upload'), {
       method: 'POST',
+      headers,
       body: formData,
     })
     let payload = null

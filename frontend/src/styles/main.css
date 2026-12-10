@@ -562,11 +562,19 @@ body {
 }
 
 @media (max-width: 960px) {
+  html,
+  body {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    overscroll-behavior-y: contain;
+  }
   .topbar {
-    padding: 0 14px;
+    padding: env(safe-area-inset-top, 0px) 14px 0;
+    min-height: calc(54px + env(safe-area-inset-top, 0px));
+    height: auto !important;
   }
   .workspace-main {
-    padding: 16px 14px 86px;
+    padding: 16px 14px calc(86px + env(safe-area-inset-bottom, 0px));
   }
   .cmd-trigger {
     display: none;
@@ -576,7 +584,7 @@ body {
     left: 0;
     right: 0;
     bottom: 0;
-    height: 60px;
+    height: calc(60px + env(safe-area-inset-bottom, 0px));
     background: var(--bg-surface);
     border-top: 1px solid var(--line);
     box-shadow: 0 -2px 12px rgba(15, 23, 42, 0.05);
@@ -584,6 +592,8 @@ body {
     grid-template-columns: repeat(4, 1fr);
     z-index: 90;
     padding-bottom: env(safe-area-inset-bottom, 0px);
+    backdrop-filter: saturate(180%) blur(14px);
+    -webkit-backdrop-filter: saturate(180%) blur(14px);
   }
   .mobile-tab-btn {
     border: none;
@@ -598,11 +608,24 @@ body {
     font-weight: 500;
     cursor: pointer;
     padding: 4px 0;
+    touch-action: manipulation;
   }
   .mobile-tab-btn.active {
     color: var(--brand);
     font-weight: 600;
   }
+  /* 防止 iOS WKWebView 聚焦输入框时意外缩放页面 */
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
+/* iOS 原生 App 专属安全区增强 */
+html.is-ios-app .admin-header {
+  padding-top: env(safe-area-inset-top, 0px);
+  height: calc(58px + env(safe-area-inset-top, 0px));
 }
 
 @media (max-width: 680px) {

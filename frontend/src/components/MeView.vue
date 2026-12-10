@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { NButton, NSwitch, NTag, useMessage } from 'naive-ui'
 import { getAuthToken } from '../api/client'
+import { getApiBaseUrl, resolveApiUrl } from '../utils/mobile'
 import PortalNoticesFeedbackModal from './PortalNoticesFeedbackModal.vue'
 
 const props = defineProps({
@@ -26,6 +27,7 @@ const emit = defineEmits([
   'open-change-password',
   'logout',
   'open-admin-users',
+  'open-server-config',
 ])
 
 const message = useMessage()
@@ -33,6 +35,7 @@ const deferredInstallPrompt = ref(null)
 const isStandalonePwa = ref(false)
 const showPortalModal = ref(false)
 const portalModalTab = ref('announcements')
+const currentServerBase = computed(() => getApiBaseUrl() || '默认同源（自动连接）')
 
 function openPortalModal(tab = 'announcements') {
   portalModalTab.value = tab
@@ -68,8 +71,8 @@ async function triggerPwaInstall() {
 
 function downloadBackup() {
   const token = getAuthToken()
-  const url = token ? `/api/export/backup?token=${encodeURIComponent(token)}` : '/api/export/backup'
-  window.open(url, '_blank')
+  const rawPath = token ? `/api/export/backup?token=${encodeURIComponent(token)}` : '/api/export/backup'
+  window.open(resolveApiUrl(rawPath), '_blank')
 }
 
 onMounted(() => {
@@ -125,7 +128,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <!-- 账号与多用户空间 (Stage C + V4.0 Web 管理端入口) -->
+    <!-- 账号与多用户空间 (Stage C + V4.0 Web 管理端入口 + iOS 服务器配置) -->
     <div class="me-group">
       <div class="me-group-title">账号、公告与管理控制台</div>
       <div class="me-group-card">
@@ -135,6 +138,14 @@ onBeforeUnmount(() => {
             <div class="me-row-desc">
               {{ currentUser ? `当前已登录 @${currentUser.username}，数据与其他用户隔离` : '开启多用户数据隔离，或用管理员账号管理成员' }}
             </div>
+          </div>
+          <span class="me-arrow">›</span>
+        </button>
+
+        <button type="button" class="me-row clickable" @click="emit('open-server-config')">
+          <div>
+            <div class="me-row-title">🌐 后端服务器地址（手机 App 同步）</div>
+            <div class="me-row-desc">当前：{{ currentServerBase }}</div>
           </div>
           <span class="me-arrow">›</span>
         </button>

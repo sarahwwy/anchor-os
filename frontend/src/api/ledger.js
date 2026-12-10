@@ -1,4 +1,5 @@
-import { request } from './client'
+import { getAuthToken, request } from './client'
+import { resolveApiUrl } from '../utils/mobile'
 
 export const ledgerApi = {
   // 账户
@@ -107,14 +108,16 @@ export const ledgerApi = {
     return request(`/api/ledger/reports/trend?months=${months}`)
   },
   exportCsvUrl(year) {
-    return `/api/ledger/reports/export?year=${encodeURIComponent(year)}`
+    return resolveApiUrl(`/api/ledger/reports/export?year=${encodeURIComponent(year)}`)
   },
 
   // 微信账单导入
   async previewWechat(file) {
     const fd = new FormData()
     fd.append('file', file)
-    const res = await fetch('/api/ledger/import/wechat/preview', { method: 'POST', body: fd })
+    const token = getAuthToken()
+    const headers = token ? { Authorization: `Bearer ${token}` } : {}
+    const res = await fetch(resolveApiUrl('/api/ledger/import/wechat/preview'), { method: 'POST', headers, body: fd })
     const payload = await res.json()
     if (!res.ok || payload.code !== 0) {
       throw new Error(payload?.message || '解析账单失败')

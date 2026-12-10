@@ -34,6 +34,8 @@ import ButlerRulesModal from './ButlerRulesModal.vue'
 import ButlerChatDrawer from './ButlerChatDrawer.vue'
 import AuthModal from './AuthModal.vue'
 import AdminUsersModal from './AdminUsersModal.vue'
+import ServerConfigModal from './ServerConfigModal.vue'
+import { getApiBaseUrl, hapticTap, isNativeApp } from '../utils/mobile'
 
 const props = defineProps({
   theme: { type: String, required: true },
@@ -51,6 +53,7 @@ const allowRegister = ref(true)
 const showAuthModal = ref(false)
 const authModalMode = ref('login')
 const showAdminUsersModal = ref(false)
+const showServerConfigModal = ref(false)
 
 // ==================== Shell & Responsive State ====================
 const activeView = ref('hub')
@@ -274,6 +277,7 @@ const menuOptions = computed(() => [
 ])
 
 function switchView(view) {
+  hapticTap('light')
   if (view === 'reminders') {
     showReminderDrawer.value = true
     return
@@ -1408,6 +1412,11 @@ function openAuthModal(mode = 'login') {
 }
 
 async function initAuthAndLoad() {
+  if (isNativeApp() && !getApiBaseUrl()) {
+    loading.value = false
+    showServerConfigModal.value = true
+    return
+  }
   try {
     const mode = await authApi.getMode()
     authRequired.value = !!mode?.authRequired
@@ -1422,6 +1431,16 @@ async function initAuthAndLoad() {
     // Fallback gracefully to default local mode
   }
   await loadAll()
+}
+
+async function handleServerConfigSaved() {
+  await initAuthAndLoad()
+}
+
+function onAppResume() {
+  if (!authRequired.value || currentUser.value) {
+    refreshSummary().catch(() => {})
+  }
 }
 
 async function handleAuthenticated(user) {
@@ -1452,6 +1471,7 @@ onMounted(() => {
   window.addEventListener('resize', updateViewport)
   window.addEventListener('keydown', onGlobalKeydown)
   window.addEventListener('anchoros:auth-required', onAuthRequiredEvent)
+  window.addEventListener('anchoros:app-resume', onAppResume)
   initAuthAndLoad()
 })
 
@@ -1460,6 +1480,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', updateViewport)
   window.removeEventListener('keydown', onGlobalKeydown)
   window.removeEventListener('anchoros:auth-required', onAuthRequiredEvent)
+  window.removeEventListener('anchoros:app-resume', onAppResume)
 })
 </script>
 
@@ -1701,6 +1722,7 @@ onBeforeUnmount(() => {
               @open-change-password="openAuthModal('password')"
               @logout="handleLogout"
               @open-admin-users="showAdminUsersModal = true"
+              @open-server-config="showServerConfigModal = true"
             />
 
             <HubView
@@ -2078,6 +2100,9 @@ onBeforeUnmount(() => {
 
     <!-- 管理员用户与角色管理弹窗 (Stage C) -->
     <AdminUsersModal v-model:show="showAdminUsersModal" />
+
+    <!-- 移动端 / App 后端服务器地址配置弹窗 (iOS App) -->
+    <ServerConfigModal v-model:show="showServerConfigModal" @saved="handleServerConfigSaved" />
   </div>
 </template>
 

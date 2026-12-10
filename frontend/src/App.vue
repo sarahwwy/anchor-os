@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { darkTheme, dateZhCN, NConfigProvider, NMessageProvider, zhCN } from 'naive-ui'
 import WorkspaceShell from './components/WorkspaceShell.vue'
 import AdminConsoleShell from './components/admin/AdminConsoleShell.vue'
+import { initNativeMobileBridge, syncNativeStatusBar } from './utils/mobile'
 
 const theme = ref('light')
 const accent = ref('blue')
@@ -83,6 +84,7 @@ function applyTheme(next) {
   theme.value = resolved
   const meta = document.querySelector('meta[name="color-scheme"]')
   if (meta) meta.content = resolved
+  syncNativeStatusBar(resolved)
 }
 
 function handleToggleTheme() {
@@ -111,6 +113,7 @@ onMounted(() => {
     applyTheme('light')
     accent.value = 'blue'
   }
+  initNativeMobileBridge(theme.value)
 })
 
 onBeforeUnmount(() => {
