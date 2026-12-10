@@ -235,26 +235,25 @@ onMounted(() => {
 
       <div class="admin-main">
         <header class="admin-header">
-          <div class="flex-row" style="gap: 10px">
+          <div class="flex-row" style="gap: 8px; flex-wrap: nowrap; min-width: 0">
             <NButton class="admin-mobile-toggle" size="small" quaternary @click="mobileMenuOpen = !mobileMenuOpen">
               ☰
             </NButton>
             <div class="admin-breadcrumb">
-              <span class="muted">控制台</span>
-              <span class="muted" style="margin: 0 6px">&gt;</span>
+              <span class="muted hide-sm">控制台 &gt; </span>
               <strong>{{ currentMenuLabel }}</strong>
             </div>
           </div>
 
-          <div class="flex-row" style="gap: 10px">
-            <NButton size="small" quaternary @click="emit('exit-admin')">切换个人端</NButton>
+          <div class="flex-row" style="gap: 8px; flex-wrap: nowrap; flex-shrink: 0">
+            <NButton class="hide-sm" size="small" quaternary @click="emit('exit-admin')">切换个人端</NButton>
             <div class="admin-user-pill">
               <div class="admin-user-avatar">{{ (adminUser.displayName || 'A').slice(0, 1).toUpperCase() }}</div>
               <div style="line-height: 1.2">
                 <div style="font-size: 13px; font-weight: 600">{{ adminUser.username }}</div>
-                <div style="font-size: 11px; color: #64748b">管理员</div>
+                <div class="hide-sm" style="font-size: 11px; color: #64748b">管理员</div>
               </div>
-              <NTag size="tiny" type="info" :bordered="false">ADMIN</NTag>
+              <NTag class="hide-sm" size="tiny" type="info" :bordered="false">ADMIN</NTag>
             </div>
           </div>
         </header>
